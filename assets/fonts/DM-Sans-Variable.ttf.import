@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://dihvxww8lgf4s"
-path="res://.godot/imported/Outfit-Variable.ttf-f6243f0ea49e4b8716301b1d4a7007bc.fontdata"
+uid="uid://cp5k6j3m3es4a"
+path="res://.godot/imported/DM-Sans-Variable.ttf-442585aa61e148044d29edc38cc53057.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/Outfit-Variable.ttf"
-dest_files=["res://.godot/imported/Outfit-Variable.ttf-f6243f0ea49e4b8716301b1d4a7007bc.fontdata"]
+source_file="res://assets/fonts/DM-Sans-Variable.ttf"
+dest_files=["res://.godot/imported/DM-Sans-Variable.ttf-442585aa61e148044d29edc38cc53057.fontdata"]
 
 [params]
 

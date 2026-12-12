@@ -14,8 +14,8 @@ signal edit_started
 signal out_of_arrows
 
 ## Seconds per cell at the start of a run, and the quickest it gets.
-const TICK_SLOW: float = 0.2
-const TICK_FAST: float = 0.12
+const TICK_SLOW: float = 0.225
+const TICK_FAST: float = 0.15
 const SWIPE: float = 0.32
 
 var pal: Dictionary = Palette.get_palette("ch1")
@@ -470,7 +470,7 @@ func _advance(delta: float) -> void:
 			if str(_run["result"]) == RouteSim.LOOP:
 				_on_loop()
 			break
-		_tick_len = maxf(TICK_FAST, _tick_len * 0.97)
+		_tick_len = maxf(TICK_FAST, _tick_len * 0.978)
 		_moves = _next_moves()
 	_place_orbs()
 
@@ -879,8 +879,18 @@ func _draw() -> void:
 
 
 func _draw_arena() -> void:
-	var r: Rect2 = grid_rect().grow(cell_size * 0.22)
-	_round_rect(r, cell_size * 0.36, pal["faint"])
+	var grid: Rect2 = grid_rect()
+	var r: Rect2 = grid.grow(cell_size * 0.25)
+	var accent: Color = pal["accent"]
+	var card: Color = pal["card"]
+	_round_rect(Rect2(r.position + Vector2(0, 8), r.size), 23.0, Color("#372262", 0.18))
+	_round_rect(r, 23.0, card, Color(accent, 0.22), 2.0)
+	var width: int = int(level["w"])
+	var height: int = int(level["h"])
+	for y: int in height:
+		for x: int in width:
+			var square: Rect2 = Rect2(grid.position + Vector2(x, y) * cell_size, Vector2.ONE * cell_size)
+			draw_rect(square.grow(-1.2), card.lerp(pal["bottom"], 0.52 if (x + y) % 2 == 0 else 0.25))
 
 
 func _round_rect(rect: Rect2, radius: float, color: Color, border: Color = Color.TRANSPARENT, bw: float = 0.0) -> void:
@@ -898,21 +908,23 @@ func _round_rect(rect: Rect2, radius: float, color: Color, border: Color = Color
 ## Floor dots, blocks, holes and cracks.
 func _draw_floor(appear: float) -> void:
 	var b: Dictionary = RouteSim.board(level)
-	var w: int = int(level["w"])
-	var h: int = int(level["h"])
-	var dot: Color = Color(pal["ink"], 0.13)
-	for c: int in w * h:
-		if b["blocks"].has(c):
-			continue
-		draw_circle(center(c), maxf(1.6, cell_size * 0.028), dot, true, -1.0, true)
 	for c: Variant in b["blocks"]:
-		var r: Rect2 = cell_rect(int(c)).grow(-cell_size * (0.08 + 0.42 * (1.0 - appear)))
-		var wall: Color = pal["wall"]
-		if bool(pal.get("dark", false)):
-			# On dark rooms a full-strength light block shouts; soften it into the night.
-			wall = wall.lerp(pal["bottom"], 0.35)
+		var r: Rect2 = cell_rect(int(c)).grow(-cell_size * (0.09 + 0.40 * (1.0 - appear)))
+		var accent: Color = pal["wall"]
+		var wall: Color = (pal["card"] as Color).lerp(accent, 0.28)
 		var col: Color = wall.lerp(pal["target"], float(_flash.get(int(c), 0.0)) * 0.6)
-		_round_rect(r, cell_size * 0.16, col)
+		var rim: Color = wall.lerp(accent, 0.31)
+		_round_rect(Rect2(r.position + Vector2(0, 3), r.size), cell_size * 0.20, rim)
+		_round_rect(r, cell_size * 0.20, col)
+		# A raised wall cap keeps the stop marker on the route itself recognisable.
+		var rim_top: Rect2 = Rect2(r.position + r.size * Vector2(0.17, 0.21), r.size * Vector2(0.66, 0.14))
+		_round_rect(rim_top, cell_size * 0.07, Color(pal["card"], 0.68))
+		var seam: Color = Color(accent, 0.40)
+		var joint: Vector2 = r.position + r.size * Vector2(0.54, 0.57)
+		draw_line(r.position + r.size * Vector2(0.15, 0.57), r.position + r.size * Vector2(0.85, 0.57),
+			seam, maxf(1.3, r.size.x * 0.032), true)
+		draw_line(joint, joint + Vector2(0, r.size.y * 0.23), seam, maxf(1.3, r.size.x * 0.032), true)
+
 	for c: Variant in b["cracks"]:
 		var cc: int = int(c)
 		var r2: Rect2 = cell_rect(cc).grow(-cell_size * 0.1)
@@ -937,32 +949,42 @@ func _draw_pieces(appear: float) -> void:
 	for c: Variant in b["gates"]:
 		var open: float = float(_gate_shown.get(c, 0.0))
 		var r: Rect2 = cell_rect(int(c)).grow(-s * 0.1)
-		_round_rect(r, s * 0.16, Color(pal["special"], 0.32 * (1.0 - open)))
-		_dashed_rect(r, Color(pal["special"], 0.95 - 0.6 * open), 3.0)
+		var gate: Color = pal["special"]
+		_round_rect(r, s * 0.05, Color(gate, 0.23 * (1.0 - open)))
+		for edge: float in [0.12, 0.88]:
+			var post: float = r.position.x + r.size.x * edge
+			draw_line(Vector2(post, r.position.y), Vector2(post, r.end.y), gate, maxf(2.0, s * 0.065), true)
+		for k: int in 3:
+			var y: float = r.position.y + r.size.y * (0.25 + k * 0.25)
+			var right: float = lerpf(r.end.x, r.position.x + r.size.x * 0.25, open)
+			draw_line(Vector2(r.position.x, y), Vector2(right, y), Color(gate, 0.9), maxf(1.9, s * 0.055), true)
 	# Switches: a diamond with a halo.
 	for c: Variant in b["switches"]:
 		var p: Vector2 = center(int(c))
-		var rr: float = s * 0.2 * appear
-		var dia: PackedVector2Array = PackedVector2Array([p + Vector2(0, -rr), p + Vector2(rr, 0), p + Vector2(0, rr), p + Vector2(-rr, 0)])
-		draw_colored_polygon(dia, pal["special"])
-		var pulse: float = 0.5 + 0.5 * sin(_clock * 3.0)
-		draw_arc(p, rr + s * 0.08 + s * 0.05 * pulse, 0.0, TAU, 32, Color(pal["special"], 0.5 - 0.3 * pulse), 2.5, true)
-		draw_circle(p, s * 0.05, pal["top"], true, -1.0, true)
+		var rr: float = s * 0.25 * appear
+		var switch_ink: Color = pal["special"]
+		var socket: Rect2 = Rect2(p - Vector2.ONE * rr, Vector2.ONE * rr * 2.0)
+		_round_rect(socket, s * 0.09, Color(switch_ink, 0.31), switch_ink, 2.0)
+		var lit: bool = not _live.is_empty() and int(_live.get("flip", 0)) == 1
+		var knob: Vector2 = p + Vector2.RIGHT * rr * (0.25 if lit else -0.25)
+		draw_circle(knob, rr * 0.61, switch_ink, true, -1.0, true)
+		draw_circle(knob + Vector2(-0.08, -0.16) * rr, rr * 0.17, pal["top"], true, -1.0, true)
 	# Portals: a ring with turning arcs.
 	var portals: Array = level.get("portals", [])
 	for i: int in portals.size():
 		var pt: Array = portals[i]
 		for side: int in 2:
 			var p2: Vector2 = center(RouteSim.cell_of(level, int(pt[side * 2]), int(pt[side * 2 + 1])))
-			var col: Color = pal["special"]
+			var col: Color = pal["special"] if i % 2 == 0 else pal["special2"]
 			var pr: float = s * 0.26 * appear
 			draw_circle(p2, pr, Color(col, 0.16), true, -1.0, true)
-			draw_arc(p2, pr, 0.0, TAU, 40, col, 3.0, true)
-			var spin: float = _clock * (1.6 if side == 0 else -1.6) + float(i)
-			for k: int in 3:
-				var a0: float = spin + TAU * float(k) / 3.0
-				draw_arc(p2, pr + s * 0.09, a0, a0 + 1.1, 12, Color(col, 0.7), 3.0, true)
-			draw_circle(p2, s * 0.05, col, true, -1.0, true)
+			var spin: float = _clock * (0.6 if side == 0 else -0.6) + i * 0.4
+			var points: PackedVector2Array
+			for k: int in 9:
+				var radius: float = pr if k % 2 == 0 else pr * 0.64
+				points.append(p2 + Vector2.from_angle(spin + TAU * k / 8.0) * radius)
+			draw_polyline(points, col, maxf(1.8, s * 0.04), true)
+			draw_circle(p2, s * 0.08, col, true, -1.0, true)
 	# Bends: a short diagonal wall across the cell.
 	for c: Variant in b["bends"]:
 		var p3: Vector2 = center(int(c))
@@ -973,13 +995,14 @@ func _draw_pieces(appear: float) -> void:
 		var col3: Color = (pal["wall"] as Color).lerp(pal["accent"], float(_flash.get(int(c), 0.0)) * 0.8)
 		var t: float = maxf(4.0, s * 0.09)
 		draw_line(a, bb, col3, t, true)
-		draw_circle(a, t * 0.5, col3, true, -1.0, true)
-		draw_circle(bb, t * 0.5, col3, true, -1.0, true)
+		var rail: Vector2 = (bb - a).normalized().orthogonal() * t * 0.72
+		draw_line(a + rail, bb + rail, Color(col3, 0.52), maxf(1.5, t * 0.30), true)
+		draw_line(a - rail, bb - rail, Color(col3, 0.52), maxf(1.5, t * 0.30), true)
 	# Signs: a printed arrow.
 	for c: Variant in b["signs"]:
 		var r4: Rect2 = cell_rect(int(c)).grow(-s * 0.1)
 		var fl: float = float(_flash.get(int(c), 0.0))
-		_round_rect(r4, s * 0.18, Color(ink, 0.07 + 0.1 * fl))
+		_round_rect(r4, s * 0.05, Color(ink, 0.08 + 0.1 * fl), Color(ink, 0.46), 2.0)
 		_chevron(center(int(c)), int(b["signs"][c]) * 90.0, s * 0.42 * appear, Color(ink, 0.9), maxf(3.0, s * 0.065))
 	# Spinners: an arrow inside a turning ring.
 	for c: Variant in b["spinners"]:
@@ -988,8 +1011,10 @@ func _draw_pieces(appear: float) -> void:
 		var ang: float = float(_spin_shown[k2]) if k2 < _spin_shown.size() else float(b["spin0"][k2]) * 90.0
 		var fl2: float = float(_flash.get(int(c), 0.0))
 		draw_circle(p5, s * 0.36, Color(pal["special"], 0.14 + 0.2 * fl2), true, -1.0, true)
-		draw_arc(p5, s * 0.36, deg_to_rad(ang) + 0.5, deg_to_rad(ang) + TAU - 0.5, 32, Color(pal["special"], 0.9), 2.5, true)
-		var tip: Vector2 = p5 + Vector2.from_angle(deg_to_rad(ang) + TAU - 0.5) * s * 0.36
+		for mark: int in 8:
+			var vec: Vector2 = Vector2.from_angle(deg_to_rad(ang) + TAU * mark / 8.0)
+			draw_line(p5 + vec * s * 0.29, p5 + vec * s * 0.38, Color(pal["special"], 0.81), 2.0, true)
+		var tip: Vector2 = p5 + Vector2.from_angle(deg_to_rad(ang)) * s * 0.36
 		draw_circle(tip, s * 0.04, pal["special"], true, -1.0, true)
 		_chevron(p5, ang, s * 0.36 * appear, pal["special"], maxf(3.0, s * 0.065))
 	# Home: a ring that opens once every dot is taken.
@@ -997,12 +1022,17 @@ func _draw_pieces(appear: float) -> void:
 	var hp: Vector2 = center(hc)
 	var open_k: float = _home_open
 	var hr: float = s * 0.3 * appear
+	draw_circle(hp, hr * 1.12, Color(pal["special"], 0.14 + 0.16 * open_k), true, -1.0, true)
 	if open_k < 1.0:
 		_dashed_circle(hp, hr, Color(ink, 0.45 * (1.0 - open_k)), 3.0)
-	draw_arc(hp, hr, 0.0, TAU, 48, Color(ink, 0.9 * open_k), 3.5, true)
-	draw_arc(hp, hr * 0.62, 0.0, TAU, 40, Color(pal["accent"], 0.9 * open_k), 3.0, true)
-	var breathe: float = 1.0 + 0.08 * sin(_clock * 2.6) * open_k
-	draw_circle(hp, s * 0.07 * breathe, Color(ink, 0.35 + 0.6 * open_k), true, -1.0, true)
+	draw_arc(hp, hr, 0.0, TAU, 48, Color(pal["special"], 0.95 * open_k), 3.5, true)
+	var roof: Color = (ink as Color).lerp(pal["accent"], open_k)
+	var house: PackedVector2Array = [hp + Vector2(-0.14, 0.01) * s, hp + Vector2(0, -0.13) * s,
+		hp + Vector2(0.14, 0.01) * s, hp + Vector2(0.10, 0.01) * s, hp + Vector2(0.10, 0.13) * s,
+		hp + Vector2(-0.10, 0.13) * s, hp + Vector2(-0.10, 0.01) * s, hp + Vector2(-0.14, 0.01) * s]
+	draw_polyline(house, Color(roof, 0.52 + 0.48 * open_k), maxf(1.8, s * 0.032), true)
+	if open_k > 0.05:
+		draw_rect(Rect2(hp + Vector2(-0.032, 0.042) * s, Vector2(0.064, 0.08) * s), Color(roof, open_k))
 	# Dots.
 	var dots: Array = level.get("dots", [])
 	for i: int in dots.size():
@@ -1030,7 +1060,10 @@ func _draw_pieces(appear: float) -> void:
 				draw_arc(p6, r6 + s * 0.06, 0.0, TAU, 32, Color(pal["target"], 0.5), 2.0, true)
 		else:
 			draw_circle(p6, r6, pal["target"], true, -1.0, true)
-			draw_arc(p6, r6 * 0.46, 0.0, TAU, 28, Color(pal["top"], 0.9), maxf(2.0, s * 0.03), true)
+			var diamond: PackedVector2Array = [p6 + Vector2.UP * r6 * 0.55, p6 + Vector2.RIGHT * r6 * 0.44,
+				p6 + Vector2.DOWN * r6 * 0.55, p6 + Vector2.LEFT * r6 * 0.44]
+			draw_colored_polygon(diamond, pal["top"])
+			draw_circle(p6 + Vector2(-0.37, -0.46) * r6, r6 * 0.14, Color.WHITE, true, -1.0, true)
 	# Starts: a ring with a little pointer the way the orb sets off.
 	for st: Array in b["starts"]:
 		var sp: Vector2 = center(int(st[0]))
@@ -1051,8 +1084,11 @@ func _draw_arrows(appear: float) -> void:
 		var fl: float = float(_flash.get(int(c), 0.0))
 		var r: Rect2 = cell_rect(int(c)).grow(-s * 0.1)
 		var grow: float = s * 0.4 * (1.0 - clampf(k * 2.0, 0.0, 1.0))
-		_round_rect(r.grow(-grow), s * 0.18, Color(pal["accent"], 0.2 + 0.25 * fl))
-		_chevron(center(int(c)), float(arrows[c]) * 90.0, s * 0.44 * pop * appear, pal["accent"], maxf(3.5, s * 0.08))
+		var face: Rect2 = r.grow(-grow)
+		var color: Color = (pal["accent"] as Color).lerp(pal["ink"], 0.24 * fl)
+		_round_rect(Rect2(face.position + Vector2(1.5, 3.5), face.size), s * 0.19, Color(pal["ink"], 0.26))
+		_round_rect(face, s * 0.19, color)
+		_chevron(center(int(c)), float(arrows[c]) * 90.0, s * 0.47 * pop * appear, pal["top"], maxf(3.0, s * 0.072))
 
 
 ## A chevron arrow centred on p, pointing at `deg` (0 = right, 90 = down).
@@ -1072,7 +1108,7 @@ func _chevron(p: Vector2, deg: float, size_px: float, col: Color, width: float) 
 
 
 func _draw_orbs() -> void:
-	var r: float = cell_size * 0.16
+	var r: float = cell_size * 0.20
 	for tr: Array in _trails:
 		OrbStyles.draw_trail(self, orb_style, tr, pal, _clock, r)
 	if _live.is_empty():
@@ -1084,7 +1120,7 @@ func _draw_orbs() -> void:
 			if int(m["status"]) == 1 and (int(m["from"]) == int(m["to"]) or _tick_t >= 1.0):
 				continue
 		var bob: float = 1.0 if playing else 1.0 + 0.06 * sin(_clock * 3.0 + float(i))
-		OrbStyles.draw_orb(self, orb_style, _orb_pos[i], r * bob, pal, _clock, playing)
+		OrbStyles.draw_orb(self, orb_style, _orb_pos[i], r * bob, pal, _clock + i * 0.55, playing, i == 1)
 
 
 ## The guide: where the orb will roll, up to its first turn (or two, with the
@@ -1115,16 +1151,23 @@ func _draw_guide() -> void:
 			var last: Vector2 = pts[-1]
 			var prev: Vector2 = pts[-2] if pts.size() > 1 else last
 			var dirv: Vector2 = (last - prev).normalized() if pts.size() > 1 else Vector2(RouteSim.dir_vec(int(RouteSim.board(level)["starts"][0][1])))
-			crash_at = last + dirv * cell_size * 0.42
+			crash_at = last + dirv * cell_size * 0.51
 		if crash_at != null:
 			pts.append(crash_at)
 		var fade: bool = str(p["end"]) == "more"
 		_polyline_dots(pts, Color(pal["ink"], 0.6), cell_size * 0.25, cell_size * 0.04, phase, fade)
 		if crash_at != null:
-			var x: Vector2 = crash_at
-			var rr: float = cell_size * 0.09
-			draw_line(x + Vector2(-rr, -rr), x + Vector2(rr, rr), Color(pal["target"], 0.8), 3.0, true)
-			draw_line(x + Vector2(-rr, rr), x + Vector2(rr, -rr), Color(pal["target"], 0.8), 3.0, true)
+			_stop_marker(crash_at, 0.94)
+
+
+## Preview and miss traces share this marker. It isn't a board fixture.
+func _stop_marker(at: Vector2, opacity: float) -> void:
+	var r: float = maxf(6.0, cell_size * 0.10)
+	var color: Color = Color(pal["target"], opacity)
+	draw_circle(at, r, pal["card"], true, -1.0, true)
+	draw_arc(at, r, 0.0, TAU, 26, color, 2.1, true)
+	draw_line(at - Vector2(0, r * 0.46), at + Vector2(0, r * 0.07), color, 2.1, true)
+	draw_circle(at + Vector2(0, r * 0.43), maxf(0.9, r * 0.11), color, true, -1.0, true)
 
 
 ## Dots along a polyline, every `spacing` pixels (optionally fading out at the end).
@@ -1155,9 +1198,7 @@ func _draw_ghost() -> void:
 	for pts: Array in _ghost:
 		_polyline_dots(pts, col, cell_size * 0.2, cell_size * 0.03)
 	for p: Vector2 in _ghost_end:
-		var r: float = cell_size * 0.09
-		draw_line(p + Vector2(-r, -r), p + Vector2(r, r), Color(pal["target"], 0.6), 3.0, true)
-		draw_line(p + Vector2(-r, r), p + Vector2(r, -r), Color(pal["target"], 0.6), 3.0, true)
+		_stop_marker(p, 0.66)
 
 
 ## The hint: the solving path, and an outline where each arrow goes.

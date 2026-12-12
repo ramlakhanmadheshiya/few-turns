@@ -7,10 +7,10 @@ const SECTIONS: Array = [
 		["Claude Opus 5.5", "AI co-developer, by Anthropic", ""],
 	]],
 	["Engine", [["Godot Engine 4.7", "MIT licence. godotengine.org", "https://godotengine.org/"]]],
-	["Type", [["Outfit", "By the Outfit Project Authors. SIL Open Font License 1.1.", ""]]],
-	["Icons", [["Lucide", "By the Lucide contributors. ISC licence. lucide.dev", "https://lucide.dev/"]]],
+	["Type", [["DM Sans", "SIL Open Font License 1.1.", ""]]],
+	["Icons", [["Few Turns", "Illustrations and interface symbols drawn for Few Turns.", ""]]],
 	["Sound and music", [["Synthesised for Few Turns", "Every sound effect and all nine chapter themes are made in code for this game.", ""]]],
-	["Art and levels", [["Made in code", "Drawn and generated for this game. A solver checks every one of the 360 rooms: it can be done with the turns it gives, and not with fewer.", ""]]],
+	["Art and levels", [["Made in code", "Drawn and generated for this game. A solver checks every one of the 450 rooms: it can be done with the turns it gives, and not with fewer.", ""]]],
 	["Ads and purchases, on Android", [
 		["Godot AdMob Plugin", "By Poing Studios. MIT licence.", ""],
 		["Godot Google Play Billing", "By the Godot Engine contributors. MIT licence.", ""],

@@ -130,7 +130,7 @@ Then add your own Gmail under Settings > License testing so you can buy with tes
 Draft answers (edit with what really happened):
 
 - **About the test:** Testers were friends, family and fellow players recruited by message. They played on their own Android phones over 14 days and reported by email and chat. Feedback covered level difficulty, the moving-platform chapter's speed, sound levels and sharing; fixed in builds 1.0.x (list the real changes).
-- **About the app:** A calm, ad-light arrow puzzle for teens and adults who like short logic puzzles. 360 rooms in 9 chapters, each teaching one new idea; a solver proves every room needs exactly the turns it gives. Expected installs in the first year: 1,000–10,000.
+- **About the app:** A calm, ad-light arrow puzzle for teens and adults who like short logic puzzles. 450 rooms in 9 chapters, each teaching one new idea; a solver proves every room needs exactly the turns it gives. Expected installs in the first year: 1,000–10,000.
 - **About readiness:** All tester issues are fixed, the app has run on several phones without crashes, purchases and ads are tested, and the privacy policy and Data safety form match the SDKs in the build.
 
 ## After launch

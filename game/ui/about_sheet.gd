@@ -39,7 +39,7 @@ func build() -> void:
 	var version: String = str(ProjectSettings.get_setting("application/config/version", "1.0.0"))
 	body.add_child(UIKit.caption("A quiet arrow puzzle   ·   version %s" % version, pal, 17, HORIZONTAL_ALIGNMENT_CENTER))
 	add_gap(10)
-	var blurb: Label = UIKit.label("Lay a few arrows, press Go, and watch one orb find its way home. 360 rooms across 9 chapters, every one checked by a solver: the turns you get are the fewest that work.", 23, pal["ink"], 400)
+	var blurb: Label = UIKit.label("Lay a few arrows, press Roll, and watch one orb find its way home. 450 rooms across 9 chapters, every one checked by a solver: the turns you get are the fewest that work.", 23, pal["ink"], 400)
 	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(blurb)
 	add_gap(14)

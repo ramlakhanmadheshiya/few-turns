@@ -32,7 +32,7 @@
     linear-gradient(180deg, #FFF6EC 0%, #FFE6D8 100%);
   --trail: #2D2A4A;
 
-  --display: "Outfit", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+  --display: "DM Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
   --text: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, system-ui, sans-serif;
   --radius-lg: 28px;
   --radius-md: 20px;

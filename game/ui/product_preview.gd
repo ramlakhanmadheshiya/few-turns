@@ -78,7 +78,7 @@ func _swatches(c: Vector2, span: float, count: int) -> void:
 	var origin: Vector2 = c - Vector2(cell * float(cols), cell * float(rows)) * 0.5
 	var shift: int = int(_t * 0.8)
 	for i: int in count:
-		var th: Dictionary = Palette.THEMES[ids[(i + shift) % ids.size()]]
+		var th: Dictionary = Palette.themed(Palette.CHAPTERS["ch1"], ids[(i + shift) % ids.size()])
 		var p: Vector2 = origin + Vector2(float(i % cols) + 0.5, float(i / cols) + 0.5) * cell
 		var rr: float = cell * 0.4
 		draw_circle(p, rr, Color(th["bottom"]), true, -1.0, true)

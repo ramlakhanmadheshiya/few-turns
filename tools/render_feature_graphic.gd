@@ -18,7 +18,7 @@ func _ready() -> void:
 	img.convert(Image.FORMAT_RGB8)
 	img.save_png(ProjectSettings.globalize_path("res://store/feature_graphic.png"))
 	# Play icon: a full-bleed square (Play rounds the corners itself), no transparency.
-	var svg: String = FileAccess.get_file_as_string("res://assets/icon.svg").replace('rx="232"', 'rx="0"')
+	var svg: String = FileAccess.get_file_as_string("res://assets/icon.svg").replace('rx="224"', 'rx="0"')
 	var icon: Image = Image.new()
 	icon.load_svg_from_string(svg, 0.5)
 	icon.convert(Image.FORMAT_RGB8)

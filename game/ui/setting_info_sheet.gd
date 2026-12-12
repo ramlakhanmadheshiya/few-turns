@@ -2,7 +2,7 @@ extends Overlay
 ## What a setting does: a little looping demo, a description, and the switch.
 
 const INFO: Dictionary = {
-	"long_guide": ["Longer guide", "The dotted guide follows the orb through two turns instead of one, so you can see more of its way before you press Go. Turn it off for a purer challenge."],
+	"long_guide": ["Longer guide", "The dotted guide follows the orb through two turns instead of one, so you can see more of its way before you press Roll. Turn it off for a purer challenge."],
 	"shake": ["Screen shake", "The room gives a small jolt when the orb takes a dot, hits a block or gets home, so every moment feels solid. Turn it off if motion bothers you."],
 	"haptics": ["Vibration", "Your phone gives a short buzz on turns, dots and button taps. Turn it off to play silently in your hand."],
 }

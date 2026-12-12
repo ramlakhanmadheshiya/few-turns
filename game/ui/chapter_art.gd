@@ -88,8 +88,10 @@ func _draw() -> void:
 	var b: Dictionary = RouteSim.board(_lv)
 	var ink: Color = pal["ink"]
 	var lw: float = maxf(1.5, _s * 0.07) * line_scale
-	for c: int in int(w * h):
-		draw_circle(_c(c), maxf(1.0, _s * 0.035), Color(ink, 0.18 * alpha), true, -1.0, true)
+	for x: int in range(int(w) + 1):
+		draw_line(_o + Vector2(x * _s, 0), _o + Vector2(x * _s, h * _s), Color(ink, 0.18 * alpha), 1.0)
+	for y: int in range(int(h) + 1):
+		draw_line(_o + Vector2(0, y * _s), _o + Vector2(w * _s, y * _s), Color(ink, 0.18 * alpha), 1.0)
 	# The path so far, dotted.
 	for t: int in mini(k, _frames.size()):
 		for m: Dictionary in _frames[t]:
@@ -131,8 +133,8 @@ func _draw() -> void:
 		_chevron(_c(int(c)), int(st["spin"][i]) * 90.0, Color(pal["special"], alpha), lw)
 	for c: Variant in _arrows:
 		var ar: Rect2 = Rect2(_c(int(c)) - Vector2(_s, _s) * 0.4, Vector2(_s, _s) * 0.8)
-		draw_rect(ar, Color(pal["accent"], 0.2 * alpha))
-		_chevron(_c(int(c)), int(_arrows[c]) * 90.0, Color(pal["accent"], alpha), lw)
+		draw_rect(ar, Color(pal["accent"], alpha))
+		_chevron(_c(int(c)), int(_arrows[c]) * 90.0, Color(pal["top"], alpha), lw)
 	var dots: Array = _lv.get("dots", [])
 	for i2: int in dots.size():
 		var d: Array = dots[i2]
@@ -169,8 +171,10 @@ func _draw() -> void:
 			home_now = true
 		if home_now:
 			continue
-		draw_circle(pos, _s * 0.3, Color(pal["orb"], 0.12 * alpha), true, -1.0, true)
-		draw_circle(pos, _s * 0.17, Color(pal["orb"], alpha), true, -1.0, true)
+		var glaze: Color = Color("#FFB938") if i3 == 0 else Color("#45BDF5")
+		draw_circle(pos, _s * 0.20, Color(ink, alpha), true, -1.0, true)
+		draw_circle(pos, _s * 0.16, Color(glaze, alpha), true, -1.0, true)
+		draw_circle(pos - Vector2.ONE * _s * 0.06, _s * 0.045, Color("#FFF1C5", alpha), true, -1.0, true)
 	if k >= _frames.size():
 		var kk: float = clampf((u - float(_frames.size()) * STEP) / 0.5, 0.0, 1.0)
 		draw_arc(home, _s * (0.3 + 0.5 * kk), 0.0, TAU, 32, Color(pal["accent"], (1.0 - kk) * alpha), lw, true)

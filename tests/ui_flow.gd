@@ -19,6 +19,7 @@ func _ready() -> void:
 	SaveSystem.data["hint_day"] = ""
 	SaveSystem.data["trials"] = {}
 	SaveSystem.data["settings"]["theme"] = "chapters"
+	SaveSystem.data["settings"]["appearance"] = "light"
 	SaveSystem.data["settings"]["orb_style"] = "classic"
 	SaveSystem._apply_cosmetics()
 	app = (load("res://game/scenes/main.tscn") as PackedScene).instantiate()
@@ -55,23 +56,51 @@ func _settle(board: Board) -> void:
 	await _wait(0.4)
 
 
+func _appearance_matches(dark: bool) -> bool:
+	for id: String in Palette.ids():
+		for theme: String in Palette.theme_ids():
+			var pal: Dictionary = Palette.themed(Palette.CHAPTERS[id], theme)
+			for key: String in ["top", "bottom", "card"]:
+				var surface: Color = pal[key]
+				var brightness: float = surface.get_luminance()
+				if dark and brightness > 0.29:
+					return false
+				if not dark and brightness < 0.76:
+					return false
+	return true
+
+
 func _run() -> void:
 	await _wait(0.6)
 	_check(_screen_is("home_screen.gd"), "starts on the home screen")
 	_check(_find("Shop") != null, "home has a shop button")
 	_check((_find("Title") as Label).text == "Few Turns", "home shows the name, capitalised, on one line")
 	_check(_find("Play") != null and _find("Chapters") != null and _find("Continue") != null, "home keeps Play, the continue line and Chapters")
+	_check(SaveSystem._defaults()["settings"]["appearance"] == "light", "Light is the default for new and existing saves")
+	_check(_appearance_matches(false), "every chapter and cosmetic theme has a bright background and board in Light")
+	app.open_settings(false)
+	await _wait(0.3)
+	(_find("Appearance_dark") as Button).pressed.emit()
+	await _wait(0.6)
+	_check(SaveSystem.get_setting("appearance") == "dark" and Palette.dark_mode and bool(app.current.pal["dark"]), "the Dark option repaints the active screen")
+	_check(_appearance_matches(true), "every chapter and cosmetic theme has a dark background and board in Dark")
+	(_find("Appearance_light") as Button).pressed.emit()
+	await _wait(0.6)
+	_check(not Palette.dark_mode and not bool(app.current.pal["dark"]), "the Light option restores the bright screen")
+	app.close_settings()
+	await _wait(0.2)
 	(_find("Play") as Button).pressed.emit()
 	await _wait(0.8)
 	var board: Board = app.current.get("board")
 	_check(board != null and str(board.level.get("id", "")) == "ch1_01", "Play opens the first room")
 	_check(board.turns() == 1 and board.arrows_left() == 1, "the first room gives one turn")
-	_check(_find("Tutorial") != null and _find("Go") != null, "first play shows the hands-on tutorial and a Go button")
+	_check(_find("Tutorial") != null and _find("Go") != null, "first play shows the hands-on tutorial and Roll button")
+	_check((_find("Back") as Button).text == "Rooms" and (_find("Restart") as Button).text == "Restart", "Rooms and Restart are separate, named controls")
 
 	# A miss puts the orb back at the start and says why.
 	(_find("Go") as Button).pressed.emit()
 	await _wait(0.1)
-	_check(board.playing, "Go rolls the orb")
+	_check(board.playing and (_find("Go") as Button).text == "Rolling…", "Roll starts the visible animation and shows its state")
 	await _settle(board)
 	_check(not board.playing and int(board.get("_live")["tick"]) == 0, "a miss puts the orb back at the start")
 	_check(SaveSystem.misses("ch1_01") == 1, "the miss is counted as a try")
@@ -131,7 +160,7 @@ func _run() -> void:
 	board = app.current.get("board")
 	_check(str(board.level.get("id", "")) == "ch1_02", "Next opens room 2")
 
-	# Restart is a fresh start: no arrows, back to try 1 with three stars on offer.
+	# Restart resets the board without resetting the try or its score.
 	(_find("Go") as Button).pressed.emit()
 	await _settle(board)
 	_check(int(_find("Hud").get("attempt")) == 2, "a miss on room 2 counts a try")
@@ -140,13 +169,13 @@ func _run() -> void:
 	(_find("Restart") as Button).pressed.emit()
 	await _wait(0.2)
 	_check((board.get("_ghost") as Array).is_empty() and board.arrows.is_empty(), "Restart clears the arrows and the trace of the last miss")
-	_check(int(_find("Hud").get("attempt")) == 1 and int(_find("Hud").get("stars")) == 3 and SaveSystem.misses("ch1_02") == 0, "Restart resets to try 1 with three stars")
-	# A first-try run home on a fresh room is three stars.
+	_check(int(_find("Hud").get("attempt")) == 2 and int(_find("Hud").get("stars")) == 2 and SaveSystem.misses("ch1_02") == 1, "Restart preserves the try, stars and saved misses")
+	# A clear after a miss and restart still counts as try 2.
 	board.place_solution()
 	(_find("Go") as Button).pressed.emit()
 	await _settle(board)
 	await _wait(0.8)
-	_check(SaveSystem.stars_for("ch1_02") == 3, "a first-try clear earns three stars")
+	_check(SaveSystem.stars_for("ch1_02") == 2 and (_find("ResultVerdict") as Label).text == "Cleared on try 2.", "the result still counts the earlier miss")
 
 	app.open_settings(true)
 	await _wait(0.3)
@@ -223,7 +252,7 @@ func _run() -> void:
 	await _wait(0.3)
 	(_find("Pick_nord") as Button).pressed.emit()
 	await _wait(0.8)
-	_check(Palette.theme_id == "nord" and Color(Palette.get_palette("ch1")["top"]) == Color("#2E3440"), "a theme on trial repaints the game")
+	_check(Palette.theme_id == "nord" and Color(Palette.get_palette("ch1")["accent"]) == Color("#125FC8"), "a theme on trial repaints the game")
 	SaveSystem.data["trials"]["theme_pack"] = 0
 	SaveSystem._apply_cosmetics()
 	_check(Palette.theme_id == "chapters", "themes fall back to chapter colours when a trial ends")
@@ -246,7 +275,7 @@ func _run() -> void:
 	app.open_levels("ch5")
 	await _wait(0.8)
 	_check(_find("Keys") != null and _find("Hero") != null, "the level page shows the hero card and keys")
-	_check(_find("Level_40") != null, "every level number is listed, locked ones too")
+	_check(_find("Level_50") != null, "every level number is listed, locked ones too")
 	(_find("Level_7") as Button).pressed.emit()
 	await _wait(0.4)
 	_check(_find("Locked") != null and _find("UseKey") != null and _find("VideoKey") != null, "a locked room offers a key or a video")
@@ -278,6 +307,20 @@ func _run() -> void:
 	await _wait(0.3)
 	_check(_find("CardScroll") != null, "credits scroll inside a floating card")
 	app.close_settings()
+
+	# Returning from a late keyed room should reveal that room, even when the
+	# chapter's Continue target points to an earlier unchecked room.
+	SaveSystem.data["unlocked"]["ch3_06"] = true
+	SaveSystem.data["unlocked"]["ch3_40"] = true
+	app.open_game("ch3", 39)
+	await _wait(0.7)
+	_check(int(Levels.continue_target()["index"]) == 5, "Continue points to a different room")
+	(_find("Back") as Button).pressed.emit()
+	await _wait(0.7)
+	var scroll: TouchScroll = _find("Scroll")
+	var tile: Control = _find("Level_40")
+	_check(scroll != null and tile != null and bool(tile.get("current"))
+		and scroll.get_global_rect().encloses(tile.get_global_rect()), "Rooms reveals and highlights the late room just played")
 
 	SaveSystem.data = _backup
 	SaveSystem.save()

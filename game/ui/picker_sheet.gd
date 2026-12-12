@@ -129,14 +129,14 @@ class _Swatch:
 			OrbStyles.draw_trail(self, id, trail, pal, _t, 14.0)
 			OrbStyles.draw_orb(self, id, trail[-1], 14.0, pal, _t, true)
 			return
-		var p: Dictionary = Palette.get_palette("ch1") if id == "chapters" else Palette.themed(Palette.CHAPTERS["ch1"], id)
+		var p: Dictionary = Palette.themed(Palette.CHAPTERS["ch1"], id)
 		var alpha: float = 0.55 if dim else 1.0
 		if id == "chapters":
 			# Chapter colours: a strip of every chapter's tone.
 			var ids: Array = Palette.ids()
 			var w: float = 26.0
 			for i: int in ids.size():
-				var cp: Dictionary = Palette.CHAPTERS[ids[i]]
+				var cp: Dictionary = Palette.themed(Palette.CHAPTERS[ids[i]], "chapters")
 				var pos: Vector2 = c + Vector2((float(i) - float(ids.size() - 1) * 0.5) * (w * 0.8), 0)
 				draw_circle(pos, w * 0.5, Color(cp["bottom"], alpha), true, -1.0, true)
 				draw_circle(pos, w * 0.22, Color(cp["accent"], alpha), true, -1.0, true)

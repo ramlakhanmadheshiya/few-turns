@@ -91,10 +91,11 @@ func open_chapters() -> void:
 	_go(ChaptersScreen.new(), "ch1")
 
 
-func open_levels(chapter_id: String) -> void:
-	_route = open_levels.bind(chapter_id)
+func open_levels(chapter_id: String, room_index: int = -1) -> void:
+	_route = open_levels.bind(chapter_id, room_index)
 	var s: Screen = LevelsScreen.new()
 	s.set("chapter_id", chapter_id)
+	s.set("room_index", room_index)
 	_go(s, chapter_id)
 
 

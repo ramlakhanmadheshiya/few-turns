@@ -15,6 +15,7 @@ func build() -> void:
 	name = "Settings"
 	add_title("Settings")
 	var body: VBoxContainer = card_body()
+	body.add_child(UIKit.heading("Sound", 32, pal["ink"]))
 	for item: Array in [["Music", "music_volume", 0.5], ["Sound", "sound_volume", 0.75]]:
 		var key: String = item[1]
 		var row: Control = UIKit.slider_row(item[0], float(SaveSystem.get_setting(key, item[2])), pal, func(v: float) -> void: SaveSystem.set_setting(key, v))
@@ -22,13 +23,33 @@ func build() -> void:
 		body.add_child(row)
 		if _first_focus == null:
 			_first_focus = row.get_child(1)
+	body.add_child(UIKit.heading("Play", 32, pal["ink"]))
 	for item: Array in [["Vibration", "haptics"], ["Screen shake", "shake"], ["Longer guide", "long_guide"]]:
 		var tkey: String = item[1]
 		var trow: HBoxContainer = UIKit.toggle_row(item[0], bool(SaveSystem.get_setting(tkey, true)), pal, func(on: bool) -> void: SaveSystem.set_setting(tkey, on), func() -> void: app.open_setting_info(tkey))
 		trow.name = "Row_" + tkey
 		body.add_child(trow)
 	add_gap(12)
-	# Look: colour theme and orb style, each showing the current pick.
+	body.add_child(UIKit.heading("Appearance", 32, pal["ink"]))
+	var appearance: HBoxContainer = HBoxContainer.new()
+	appearance.add_theme_constant_override("separation", 12)
+	body.add_child(appearance)
+	for id: String in ["light", "dark"]:
+		var active: bool = SaveSystem.get_setting("appearance", "light") == id
+		var option: Button = UIKit.pill(id.capitalize(), pal, "primary" if active else "soft", Vector2(0, 65), 23)
+		option.name = "Appearance_" + id
+		option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		option.toggle_mode = true
+		option.set_pressed_no_signal(active)
+		option.pressed.connect(func() -> void:
+			if active:
+				option.set_pressed_no_signal(true)
+				return
+			SaveSystem.set_setting("appearance", id)
+			app.apply_theme()
+			app.open_settings(in_game)
+		)
+		appearance.add_child(option)
 	var looks: HBoxContainer = HBoxContainer.new()
 	looks.add_theme_constant_override("separation", 14)
 	body.add_child(looks)

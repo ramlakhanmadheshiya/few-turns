@@ -1,9 +1,8 @@
 extends Screen
-## One chapter's 40 rooms as a grid of square tiles. Every number is shown, open
-## or locked, so the whole chapter is visible at a glance. A hero card shows the
-## chapter's idea and progress; the key chip shows level keys.
+## A chapter index grouped by difficulty, with every room visible.
 
 var chapter_id: String = "ch1"
+var room_index: int = -1
 var _focus: Control
 var _scroll: TouchScroll
 var _keys_label: Label
@@ -30,46 +29,58 @@ func _ready() -> void:
 	scroll.set_content(list)
 	list.add_child(_hero())
 	list.add_child(_key_row())
-	var next: Dictionary = Levels.continue_target()
 	var total: int = Levels.level_count(chapter_id)
-	var center: CenterContainer = CenterContainer.new()
-	list.add_child(center)
-	var grid: GridContainer = GridContainer.new()
-	grid.name = "Grid"
-	grid.columns = 5
-	grid.add_theme_constant_override("h_separation", 14)
-	grid.add_theme_constant_override("v_separation", 10)
-	center.add_child(grid)
-	for i: int in total:
-		var lv: Dictionary = Levels.level(chapter_id, i)
-		var tile: _LevelTile = _LevelTile.new()
-		tile.name = "Level_%d" % (i + 1)
-		tile.pal = pal
-		tile.number = i + 1
-		tile.stars = SaveSystem.stars_for(str(lv["id"]))
-		tile.open = Levels.level_open(chapter_id, i)
-		tile.keyed = SaveSystem.key_unlocked(str(lv["id"])) and not SaveSystem.is_cleared(str(lv["id"]))
-		tile.current = str(next["chapter"]) == chapter_id and int(next["index"]) == i
-		tile.pressed.connect(_on_tile.bind(i))
-		grid.add_child(tile)
-		_tiles.append(tile)
-		if tile.current or (_focus == null and tile.open):
-			_focus = tile
-		tile.modulate.a = 0.0
-		var tw: Tween = create_tween()
-		tw.tween_interval(0.012 * float(i))
-		tw.tween_property(tile, "modulate:a", 1.0, 0.22)
+	var selected: int = room_index
+	if selected < 0 or selected >= total:
+		var next: Dictionary = Levels.continue_target()
+		selected = int(next["index"]) if str(next["chapter"]) == chapter_id else -1
+	var first: int = 0
+	for tier: Array in [[15, "Easy"], [30, "Medium"], [40, "Hard"], [total, "Six-turn challenges"]]:
+		var last: int = mini(int(tier[0]), total)
+		if first >= last:
+			continue
+		var title: Label = UIKit.heading(str(tier[1]), 33, pal["ink"])
+		list.add_child(title)
+		var grid: GridContainer = GridContainer.new()
+		grid.name = "Grid" if first == 0 else "Grid_%d" % first
+		grid.columns = 5
+		grid.add_theme_constant_override("h_separation", 9)
+		grid.add_theme_constant_override("v_separation", 8)
+		list.add_child(grid)
+		for i: int in range(first, last):
+			var lv: Dictionary = Levels.level(chapter_id, i)
+			var tile: _LevelTile = _LevelTile.new()
+			tile.name = "Level_%d" % (i + 1)
+			tile.pal = pal
+			tile.number = i + 1
+			tile.stars = SaveSystem.stars_for(str(lv["id"]))
+			tile.open = Levels.level_open(chapter_id, i)
+			tile.keyed = SaveSystem.key_unlocked(str(lv["id"])) and not SaveSystem.is_cleared(str(lv["id"]))
+			tile.current = i == selected
+			tile.pressed.connect(_on_tile.bind(i))
+			tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			grid.add_child(tile)
+			_tiles.append(tile)
+			if tile.current or (_focus == null and tile.open):
+				_focus = tile
+		first = last
 	var spacer: Control = Control.new()
 	spacer.custom_minimum_size = Vector2(0, 28)
 	list.add_child(spacer)
 	Events.keys_changed.connect(func(_c: int) -> void: _refresh_keys())
-	# Bring the current room into view, keeping the hero card when it fits.
-	(func() -> void:
-		if _focus != null and _focus.is_inside_tree():
-			var bottom: float = _focus.global_position.y - _scroll.content.global_position.y + _focus.size.y + 24.0
-			if bottom > _scroll.size.y:
-				_scroll.scroll_to(bottom - _scroll.size.y * 0.8)
-	).call_deferred()
+	_reveal_room()
+
+
+func _reveal_room() -> void:
+	# Let the nested grids and the scroll viewport finish their initial layout.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if _focus == null:
+		return
+	var top: float = _focus.position.y + (_focus.get_parent() as Control).position.y
+	var bottom: float = top + _focus.size.y + 24.0
+	if bottom > _scroll.size.y:
+		_scroll.scroll_to(top + _focus.size.y * 0.5 - _scroll.size.y * 0.5)
 
 
 func _on_tile(i: int) -> void:
@@ -98,7 +109,7 @@ func _hero() -> Control:
 	card.name = "Hero"
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
 	sb.bg_color = Color(pal["bottom"], 0.55)
-	sb.set_corner_radius_all(36)
+	sb.set_corner_radius_all(24)
 	sb.corner_detail = 10
 	sb.content_margin_left = 30
 	sb.content_margin_right = 22
@@ -172,7 +183,7 @@ func handle_back() -> bool:
 class _Progress:
 	extends Control
 	var pal: Dictionary
-	var total: int = 40
+	var total: int = 0
 	var open: int = 0
 	var cleared: int = 0
 
@@ -202,7 +213,7 @@ class _LevelTile:
 	var _t: float = 0.0
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(108, 118)
+		custom_minimum_size = Vector2(96, 106)
 		focus_mode = Control.FOCUS_ALL
 		flat = true
 		var empty: StyleBoxEmpty = StyleBoxEmpty.new()
@@ -219,11 +230,11 @@ class _LevelTile:
 
 	func _draw() -> void:
 		var ink: Color = pal["ink"]
-		var box: Rect2 = Rect2(Vector2(4, 4), Vector2(size.x - 8, size.x - 8))
+		var box: Rect2 = Rect2(Vector2(3, 3), size - Vector2(6, 6))
 		var sb: StyleBoxFlat = StyleBoxFlat.new()
-		sb.set_corner_radius_all(26)
+		sb.set_corner_radius_all(20)
 		sb.corner_detail = 8
-		var f: Font = UIKit.font(500)
+		var f: Font = UIKit.font(850)
 		var cleared: bool = stars > 0
 		if has_focus():
 			var fsb: StyleBoxFlat = sb.duplicate()

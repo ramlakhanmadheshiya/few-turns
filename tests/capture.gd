@@ -19,6 +19,10 @@ func _ready() -> void:
 	_backup = SaveSystem.data.duplicate(true)
 	app = (load("res://game/scenes/main.tscn") as PackedScene).instantiate()
 	if args.has("--store"):
+		# The debug desktop mock isn't part of the store art.
+		if AdManager.provider != null:
+			AdManager.provider.queue_free()
+			AdManager.provider = null
 		_store_vp = SubViewport.new()
 		_store_vp.size = Vector2i(1080, 1920)
 		_store_vp.size_2d_override = Vector2i(720, 1280)

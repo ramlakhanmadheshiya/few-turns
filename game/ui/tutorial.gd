@@ -83,11 +83,11 @@ func _go(next: Step) -> void:
 		Step.TURN:
 			_say("Tap it again to turn it, until it points home")
 		Step.GO:
-			_say("Now press Go")
+			_say("Now press Roll")
 		Step.ROLLING:
 			_say("")
 		Step.RETRY:
-			_say("Nearly! Point the arrow at home, then Go")
+			_say("Nearly! Point the arrow at home, then Roll")
 		Step.DONE:
 			_say("Home! Every dot, then home")
 

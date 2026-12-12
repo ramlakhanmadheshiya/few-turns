@@ -11,12 +11,12 @@ config_version=5
 [application]
 
 config/name="Few Turns"
-config/description="A quiet arrow puzzle."
+config/description="A colourful route puzzle for a little marble."
 config/version="1.0.0"
 run/main_scene="res://game/scenes/main.tscn"
 config/quit_on_go_back=false
 config/features=PackedStringArray("4.7", "GL Compatibility")
-boot_splash/bg_color=Color(1, 0.956863, 0.909804, 1)
+boot_splash/bg_color=Color(0.98, 0.97, 1, 1)
 boot_splash/stretch_mode=0
 boot_splash/image="res://assets/splash.png"
 config/icon="res://assets/icon.svg"
@@ -78,5 +78,4 @@ go={
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
-anti_aliasing/quality/msaa_2d=2
-environment/defaults/default_clear_color=Color(1, 0.956863, 0.909804, 1)
+environment/defaults/default_clear_color=Color(0.98, 0.97, 1, 1)

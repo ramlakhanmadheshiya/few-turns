@@ -7,7 +7,8 @@ must change together.
 
     python3 tools/route_lab.py                 build every chapter into content/levels/
     python3 tools/route_lab.py ch3             build one chapter
-    python3 tools/route_lab.py --check         re-solve every shipped level (slow)
+    python3 tools/route_lab.py --curate        clean up shipped room layouts in place
+    python3 tools/route_lab.py --check-layout  re-solve every room and audit its fixtures
 
 The grid: x to the right, y down. Directions 0 right, 1 down, 2 left, 3 up; turning
 clockwise is d + 1.
@@ -26,6 +27,7 @@ The run is won when every orb is home, lost on a crash, and lost if the board ev
 repeats itself (the orb is going round in circles) or after MAX_TICKS.
 """
 
+import hashlib
 import json
 import math
 import os
@@ -41,7 +43,8 @@ DY = (0, 1, 0, -1)
 # Bends: 0 is "/", 1 is "\".
 BEND = ((3, 2, 1, 0), (1, 0, 3, 2))
 MAX_TICKS = 400
-LEVELS_PER_CHAPTER = 40
+BASE_ROOMS = 40
+LEVELS_PER_CHAPTER = 50
 
 WIN, LOSE, GOING = 1, 2, 0
 
@@ -354,10 +357,12 @@ CHAPTERS = [
 
 def turn_goal(n):
     """Arrows the player gets on level n (1-based): 1 at the start of a chapter, 5 at 40."""
-    return 1 + round((n - 1) * 4 / 39)
+    return 6 if n > BASE_ROOMS else 1 + round((n - 1) * 4 / (BASE_ROOMS - 1))
 
 
 def dot_goal(n, rng):
+    if n > BASE_ROOMS:
+        return rng.randint(3, 7)
     return max(1, min(6, 1 + (n + rng.randint(0, 6)) // 8))
 
 
@@ -368,6 +373,8 @@ def board_size(n, rng):
         return rng.choice([(5, 7), (6, 7), (6, 8)])
     if n <= 26:
         return rng.choice([(6, 8), (7, 8), (6, 9)])
+    if n > BASE_ROOMS:
+        return rng.choice([(7, 9), (8, 8), (8, 9), (8, 10), (9, 9)])
     return rng.choice([(7, 8), (7, 9)])
 
 
@@ -789,6 +796,8 @@ def make_candidate(args):
     out["ticks"] = ticks
     out["nodes"] = res["total"]
     out["sig"] = signature(lv, sol)
+    if n > BASE_ROOMS:
+        out["waypoints"] = sorted({e[0] for e in ev if e[1] in {"arrow", "portal", "bend", "spinner", "sign"}} | {ticks})
     out["uses"] = sorted(used)
     # Effort: a bigger search and a more unique answer read as harder.
     out["effort"] = round(math.log10(1 + res["total"]) + 0.15 * len(lv["dots"]) + 0.02 * ticks
@@ -826,6 +835,8 @@ def finish_intro(cid):
     out["ticks"] = max(e[0] for e in ev)
     out["nodes"] = res["total"]
     out["sig"] = signature(lv, sol)
+    if n > BASE_ROOMS:
+        out["waypoints"] = sorted({e[0] for e in ev if e[1] in {"arrow", "portal", "bend", "spinner", "sign"}} | {ticks})
     out["uses"] = sorted(used)
     out["effort"] = 0.0
     return out
@@ -835,7 +846,7 @@ def build_chapter(ch, seed_base, pool):
     print("%s %s" % (ch["id"], ch["name"]), flush=True)
     levels = []
     by_goal = {}
-    for n in range(1, LEVELS_PER_CHAPTER + 1):
+    for n in range(1, BASE_ROOMS + 1):
         by_goal.setdefault(turn_goal(n), []).append(n)
     picked = {}
     for goal, slots in sorted(by_goal.items()):
@@ -889,7 +900,7 @@ def build_chapter(ch, seed_base, pool):
             picked[n] = c
     if ch["id"] in INTROS:
         picked[1] = finish_intro(ch["id"])
-    for n in range(1, LEVELS_PER_CHAPTER + 1):
+    for n in range(1, BASE_ROOMS + 1):
         lv = dict(picked[n])
         lv["id"] = "%s_%02d" % (ch["id"], n)
         lv["number"] = n
@@ -907,36 +918,352 @@ def build_chapter(ch, seed_base, pool):
 def write_chapter(data):
     os.makedirs(OUT_DIR, exist_ok=True)
     path = os.path.join(OUT_DIR, data["id"] + ".json")
-    with open(path, "w") as f:
+    with open(path + ".tmp", "w") as f:
         f.write("{\"id\":%s,\"name\":%s,\"levels\":[\n" % (json.dumps(data["id"]), json.dumps(data["name"])))
         f.write(",\n".join(json.dumps(lv, separators=(",", ":")) for lv in data["levels"]))
         f.write("\n]}\n")
+    os.replace(path + ".tmp", path)
     print("wrote", os.path.relpath(path, ROOT), flush=True)
 
 
-def check_all():
-    bad = 0
+def route_shape(lv):
+    """Compare paths independent of their location, rotation, and reflection."""
+    trace = [[start[1] * lv["w"] + start[0] for start in lv["starts"]]]
+    play(lv, arrows_of(lv, lv["solution"]), trace=trace)
+    origin_y, origin_x = divmod(trace[0][0], lv["w"])
+    points = [(x - origin_x, y - origin_y) for row in trace for cell in row
+              for y, x in [divmod(cell, lv["w"])]]
+    return min(tuple((a * x, b * y) for x, y in axes)
+               for axes in (points, [(y, x) for x, y in points])
+               for a in (-1, 1) for b in (-1, 1))
+
+
+def extend_chapter(ch, data, pool):
+    """Add six-turn challenges without changing existing rooms or save IDs."""
+    rooms = data["levels"][:BASE_ROOMS]
+    if len(rooms) != BASE_ROOMS:
+        raise ValueError(f'{ch["id"]} needs {BASE_ROOMS} original rooms')
+    shapes = {route_shape(room) for room in rooms}
+    candidates = []
+    need = LEVELS_PER_CHAPTER - BASE_ROOMS
+    first_seed = 51000041 + 100003 * CHAPTERS.index(ch)
+    for batch in range(18):
+        jobs = [(ch, BASE_ROOMS + 1 + i % need, first_seed + 96 * batch + i)
+                for i in range(96)]
+        for room in pool.imap(make_candidate, jobs, chunksize=2):
+            if room is None or room["solutions"] != 1:
+                continue
+            shape = route_shape(room)
+            if shape not in shapes:
+                shapes.add(shape)
+                beats = room.pop("waypoints")
+                gaps = [b - a for a, b in zip([0] + beats, beats)]
+                room["sig"] += "|" + ".".join(str(gap) for gap in gaps)
+                candidates.append(room)
+        print(f'{ch["id"]}: {len(candidates)} distinct challenges', flush=True)
+        if len(candidates) >= 23 and len({room["sig"] for room in candidates}) >= need + 3:
+            break
+    candidates.sort(key=lambda room: room["effort"])
+    selected = []
+    previous = rooms[-1]
+    used = set()
+    for i in range(need):
+        mark = min(len(candidates) - (need - i) - 2, round(len(candidates) * i / need))
+        mark = max(0, mark)
+        eligible = [room for room in candidates[mark:]
+                    if room["sig"] not in used and room["sig"] != previous["sig"]
+                    and (i == 0 or room["effort"] > previous["effort"])]
+        if not eligible:
+            eligible = [room for room in candidates
+                        if room["sig"] not in used and room["sig"] != previous["sig"]
+                        and (i == 0 or room["effort"] > previous["effort"])]
+        if not eligible:
+            raise ValueError(f'{ch["id"]}: not enough varied six-turn challenges')
+        previous = eligible[-1] if i == need - 1 else eligible[0]
+        selected.append(previous)
+        used.add(previous["sig"])
+    for number, room in enumerate(selected, BASE_ROOMS + 1):
+        room["id"] = f'{ch["id"]}_{number:02d}'
+        room["number"] = number
+        room["difficulty"] = round(room["turns"] + room["effort"] / 12.0, 4)
+        rooms.append(room)
+    return {**data, "levels": rooms}
+
+
+def repair_chapter(ch, data, pool):
+    """Replace rooms whose winning route repeats another room in the chapter."""
+    rooms = data["levels"]
+    shapes = set()
+    occupied = {route_shape(room) for room in rooms}
+    for i, old in enumerate(rooms):
+        shape = route_shape(old)
+        if shape not in shapes:
+            shapes.add(shape)
+            continue
+        if i >= BASE_ROOMS:
+            raise ValueError(f'{old["id"]}: rebuild the six-turn challenges')
+        target = old["effort"]
+        seed = 7600061 + 100003 * CHAPTERS.index(ch) + 1009 * i
+        neighbors = {room["sig"] for room in rooms[max(0, i - 1):i + 2]}
+        best = None
+        for batch in range(5):
+            jobs = [(ch, i + 1, seed + 72 * batch + n) for n in range(72)]
+            for candidate in pool.imap(make_candidate, jobs, chunksize=3):
+                if not candidate or candidate["solutions"] > 3 or candidate["sig"] in neighbors:
+                    continue
+                if route_shape(candidate) in occupied:
+                    continue
+                if best is None or abs(candidate["effort"] - target) < abs(best["effort"] - target):
+                    best = candidate
+            if best is not None and abs(best["effort"] - target) < 0.22:
+                break
+        if best is None:
+            raise ValueError(f'{old["id"]}: could not replace the repeated route')
+        best.update({key: old[key] for key in ("id", "number", "difficulty")})
+        occupied.add(route_shape(best))
+        rooms[i] = best
+        print(f'{old["id"]}: replaced a repeated route', flush=True)
+    return data
+
+
+# These are the only fixture types the generator can place off the intended
+# route as decoration. Start, home, dots, portals and switches define the room.
+REMOVABLE_FIXTURES = ("signs", "bends", "spinners", "gates", "cracks", "blocks")
+COORDINATE_LISTS = ("starts", "dots", "signs", "bends", "spinners", "switches",
+                    "gates", "cracks", "blocks", "solution")
+
+
+def solution_set(result, turns, offset=(0, 0)):
+    if result is None or result["turns"] != turns:
+        return None
+    dx, dy = offset
+    return {tuple(sorted((x + dx, y + dy, direction) for x, y, direction in route))
+            for route in result["solutions"]}
+
+
+def room_bounds(room, solutions):
+    """Minimum box containing the playable routes and every fixture in the room."""
+    width = room["w"]
+    cells = set()
+    for route in solutions:
+        cells.update(divmod(cell, width)[::-1] for cell in run_cells(room, route))
+    cells.add(tuple(room["home"]))
+    for key in COORDINATE_LISTS:
+        cells.update(tuple(item[:2]) for item in room.get(key, []))
+    for portal in room.get("portals", []):
+        cells.update((tuple(portal[:2]), tuple(portal[2:4])))
+    xs, ys = zip(*cells)
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def crop_room(room, bounds):
+    x, y, right, bottom = bounds
+    result = {**room, "w": right - x + 1, "h": bottom - y + 1}
+    result["home"] = [room["home"][0] - x, room["home"][1] - y]
+    for key in COORDINATE_LISTS:
+        if key in result:
+            result[key] = [[a - x, b - y, *extra] for a, b, *extra in room[key]]
+    if "portals" in room:
+        result["portals"] = [[a - x, b - y, c - x, d - y] for a, b, c, d in room["portals"]]
+    return result
+
+
+def spare_fixtures(room, solutions):
+    visited = set().union(*(run_cells(room, route) for route in solutions))
+    intro = INTROS.get(room["id"].rsplit("_", 1)[0], {}) if room.get("intro") else {}
+    width = room["w"]
+    for key in REMOVABLE_FIXTURES:
+        # The authored second bend in Bank's tutorial demonstrates the wrong turn.
+        # The tutorial shapes are compared before any cropping so they stay intact.
+        if key != "blocks" and key in intro:
+            continue
+        for index, tile in enumerate(room.get(key, [])):
+            if tile[0] + width * tile[1] not in visited:
+                yield key, index
+
+
+def without_fixture(room, key, index):
+    tiles = room[key]
+    return {**room, key: tiles[:index] + tiles[index + 1:]}
+
+
+def curate_room(original):
+    """Remove scenery that doesn't change the set of minimum-arrow solutions."""
+    room = original
+    turns = room["turns"]
+    result = solve(room, max_budget=turns, cap=4)
+    routes = solution_set(result, turns)
+    if routes is None or len(routes) > 3:
+        raise ValueError(f'{room["id"]}: unexpected minimum-arrow routes')
+    removed = {key: 0 for key in REMOVABLE_FIXTURES}
+    trims = 0
+    def accept(candidate):
+        nonlocal room, result, routes, trims
+        bounds = room_bounds(candidate, routes)
+        dx, dy, right, bottom = bounds
+        if bounds != (0, 0, candidate["w"] - 1, candidate["h"] - 1):
+            trimmed = crop_room(candidate, bounds)
+            solved = solve(trimmed, max_budget=turns, cap=len(routes) + 1)
+            if solution_set(solved, turns, (dx, dy)) == routes:
+                room, result = trimmed, solved
+                routes = solution_set(solved, turns)
+                trims += 1
+                return True
+        solved = solve(candidate, max_budget=turns, cap=len(routes) + 1)
+        if solution_set(solved, turns) == routes:
+            room, result = candidate, solved
+            return True
+        return False
+
+    while True:
+        fixtures = list(spare_fixtures(room, routes))
+        if fixtures:
+            # Try the whole group first. Decorative walls often vanish together,
+            # and testing on the compact board avoids searching its empty margins.
+            bulk = room
+            for key, index in reversed(fixtures):
+                bulk = without_fixture(bulk, key, index)
+            if accept(bulk):
+                for key, _ in fixtures:
+                    removed[key] += 1
+                continue
+        accepted = False
+        for key, index in reversed(fixtures):
+            # A crop changes coordinates but keeps the order of every fixture list.
+            if accept(without_fixture(room, key, index)):
+                removed[key] += 1
+                accepted = True
+        if accepted:
+            continue
+        bounds = room_bounds(room, routes)
+        if bounds != (0, 0, room["w"] - 1, room["h"] - 1):
+            old_trims = trims
+            accept(room)
+            if trims != old_trims:
+                continue
+        break
+    room = {key: value for key, value in room.items() if value != []}
+    room["nodes"] = result["total"]
+    room["effort"] = round(math.log10(1 + result["total"]) + 0.15 * len(room["dots"])
+                           + 0.02 * room["ticks"] - 0.35 * math.log2(len(routes)), 4)
+    shape = route_shape(room)
+    if shape != route_shape(original):
+        raise ValueError(f'{room["id"]}: the intended route changed')
+    room["sig"] = hashlib.blake2s(repr(shape).encode(), digest_size=8).hexdigest()
+    return room, removed, trims
+
+
+def describe_curation(data, audited):
+    walls = sum(removed["blocks"] for _, removed, _ in audited)
+    other = sum(sum(removed.values()) - removed["blocks"] for _, removed, _ in audited)
+    trimmed = sum(trims > 0 for _, _, trims in audited)
+    changed = sum(bool(sum(removed.values()) or trims) for _, removed, trims in audited)
+    print(f'{data["id"]}: {changed} refined rooms, {walls} blocks and {other} extra fixtures removed, {trimmed} tighter boards',
+          flush=True)
+    return {**data, "levels": [room for room, _, _ in audited]}
+
+
+def curate_chapter(data, pool):
+    return describe_curation(data, list(pool.imap(curate_room, data["levels"], chunksize=2)))
+
+
+def curate_campaign(pool, want):
+    chapters = {}
+    jobs = []
     for ch in CHAPTERS:
-        data = json.load(open(os.path.join(OUT_DIR, ch["id"] + ".json")))
-        for lv in data["levels"]:
-            r, _ = play(lv, arrows_of(lv, lv["solution"]))
-            res = solve(lv, max_budget=lv["turns"], cap=12)
-            if r != WIN or res is None or res["turns"] != lv["turns"]:
-                print("BAD", lv["id"])
+        if want and ch["id"] not in want:
+            continue
+        with open(os.path.join(OUT_DIR, ch["id"] + ".json")) as source:
+            chapters[ch["id"]] = json.load(source)
+        jobs.extend(chapters[ch["id"]]["levels"])
+    jobs.sort(key=lambda room: (room["turns"], room["effort"]), reverse=True)
+    audited = {cid: [] for cid in chapters}
+    for entry in pool.imap_unordered(curate_room, jobs, chunksize=1):
+        cid = entry[0]["id"].rsplit("_", 1)[0]
+        results = audited[cid]
+        results.append(entry)
+        if len(results) == len(chapters[cid]["levels"]):
+            results.sort(key=lambda result: result[0]["number"])
+            write_chapter(describe_curation(chapters[cid], results))
+
+
+def check_room(lv, check_layout=False):
+    r, state = play(lv, arrows_of(lv, lv["solution"]))
+    res = solve(lv, max_budget=lv["turns"], cap=12)
+    if r != WIN or state.tick != lv["ticks"]:
+        return f'{lv["id"]}: stored route or ticks differ'
+    if res is None or res["turns"] != lv["turns"]:
+        return f'{lv["id"]}: could not confirm minimum turn count'
+    if lv["number"] > BASE_ROOMS and len(res["solutions"]) != 1:
+        return f'{lv["id"]}: challenge expected exactly one solution'
+    if len(res["solutions"]) != lv["solutions"]:
+        return f'{lv["id"]}: recorded solution count differs'
+    if check_layout:
+        return check_fixtures(lv, solution_set(res, lv["turns"]))
+    return ""
+
+
+def check_fixtures(lv, routes):
+    turns = lv["turns"]
+    bounds = room_bounds(lv, routes)
+    if bounds != (0, 0, lv["w"] - 1, lv["h"] - 1):
+        return f'{lv["id"]}: unused board edges'
+    for key, index in spare_fixtures(lv, routes):
+        result = solve(without_fixture(lv, key, index), max_budget=turns, cap=len(routes) + 1)
+        if result is None:
+            return f'{lv["id"]}: could not prove why {key} fixture {index + 1} is needed'
+        if solution_set(result, turns) == routes:
+            return f'{lv["id"]}: spare {key} fixture {index + 1}'
+    return ""
+
+
+def check_curated_room(lv):
+    return check_room(lv, check_layout=True)
+
+
+def check_all(pool, want, check_layout=False):
+    bad = 0
+    count = 0
+    check = check_curated_room if check_layout else check_room
+    for ch in CHAPTERS:
+        if want and ch["id"] not in want:
+            continue
+        with open(os.path.join(OUT_DIR, ch["id"] + ".json")) as source:
+            rooms = json.load(source)["levels"]
+        shapes = {route_shape(room) for room in rooms}
+        if len(rooms) != LEVELS_PER_CHAPTER or len(shapes) != len(rooms):
+            print(f'BAD {ch["id"]}: {len(rooms)} rooms, {len(shapes)} distinct routes', flush=True)
+            bad += 1
+        for problem in pool.imap(check, rooms, chunksize=2):
+            if problem:
+                print("BAD", problem, flush=True)
                 bad += 1
-    print("checked, %d bad" % bad)
+        count += len(rooms)
+        print(f'{ch["id"]}: checked {len(rooms)} minimum turn counts', flush=True)
+    print(f"checked {count} rooms, {bad} problems", flush=True)
+    return int(bad > 0)
 
 
 def main(argv):
-    if "--check" in argv:
-        check_all()
-        return
     want = [a for a in argv if a.startswith("ch")]
-    with Pool(max(1, (os.cpu_count() or 2) - 1)) as pool:
+    with Pool(max(1, min(8, (os.cpu_count() or 2) - 1))) as pool:
+        if "--check" in argv or "--check-layout" in argv:
+            raise SystemExit(check_all(pool, want, "--check-layout" in argv))
+        if "--curate" in argv:
+            curate_campaign(pool, want)
+            return
         for i, ch in enumerate(CHAPTERS):
             if want and ch["id"] not in want:
                 continue
-            write_chapter(build_chapter(ch, 1000003 * (i + 1), pool))
+            if "--extend" in argv or "--repair" in argv:
+                with open(os.path.join(OUT_DIR, ch["id"] + ".json")) as source:
+                    data = json.load(source)
+            else:
+                data = repair_chapter(ch, build_chapter(ch, 1000003 * (i + 1), pool), pool)
+            if "--repair" in argv:
+                write_chapter(curate_chapter(repair_chapter(ch, data, pool), pool))
+            else:
+                write_chapter(curate_chapter(extend_chapter(ch, data, pool), pool))
 
 
 if __name__ == "__main__":

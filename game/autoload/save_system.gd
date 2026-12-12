@@ -58,13 +58,14 @@ func get_setting(key: String, fallback: Variant = null) -> Variant:
 func set_setting(key: String, value: Variant) -> void:
 	data["settings"][key] = value
 	save()
-	if key == "theme":
+	if key in ["theme", "appearance"]:
 		_apply_cosmetics()
 	Events.setting_changed.emit(key, value)
 
 
 ## Applies the chosen theme, falling back to chapter colours once a trial ends.
 func _apply_cosmetics() -> void:
+	Palette.dark_mode = get_setting("appearance", "light") == "dark"
 	var theme: String = str(get_setting("theme", "chapters"))
 	Palette.theme_id = theme if theme == "chapters" or owns("theme_pack") else "chapters"
 
@@ -333,6 +334,7 @@ func _defaults() -> Dictionary:
 			"shake": true,
 			"long_guide": true,
 			"theme": "chapters",
+			"appearance": "light",
 			"orb_style": "classic",
 		},
 	}

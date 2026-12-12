@@ -21,17 +21,19 @@ func _ready() -> void:
 	var list: VBoxContainer = VBoxContainer.new()
 	list.add_theme_constant_override("separation", 16)
 	scroll.set_content(list)
-	var sub: Label = UIKit.label("Every room in Few Turns opens by playing.\nThese are extras, and they help me make more.", 22, pal["muted"], 400)
+	var sub: Label = UIKit.label("Every room unlocks through play. Purchases are optional.", 23, pal["ink"], 500, HORIZONTAL_ALIGNMENT_LEFT)
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	list.add_child(sub)
 	for id: String in Store.PRODUCTS:
+		if id == "orb_pack":
+			list.add_child(UIKit.heading("Make it yours", 35, pal["ink"]))
 		var row: Button = _row(id)
 		list.add_child(row)
 		_rows[id] = row
 		if _first == null:
 			_first = row
-		if id == "supporter_pack":
-			list.add_child(_keys_row())
+	list.add_child(UIKit.heading("Keys and tips", 35, pal["ink"]))
+	list.add_child(_keys_row())
 	list.add_child(_tip_row())
 	_status = UIKit.label("", 20, pal["muted"], 500)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -78,8 +80,10 @@ func _row(id: String) -> Button:
 	b.custom_minimum_size = Vector2(0, 148 if featured else 128)
 	b.focus_mode = Control.FOCUS_ALL
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = Color(pal["ink"], 0.06)
-	sb.set_corner_radius_all(32)
+	sb.bg_color = pal["card"]
+	sb.border_color = Color(pal["accent"], 0.19)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(22)
 	sb.corner_detail = 10
 	if featured:
 		sb.bg_color = Color(pal["accent"], 0.14)
@@ -120,7 +124,7 @@ func _row(id: String) -> Button:
 	row.add_child(text)
 	if featured:
 		text.add_child(UIKit.caption("Best value  ·  save %d%%" % Store.complete_saving(), {"muted": pal["accent"]}, 16))
-	text.add_child(UIKit.label(str(info["name"]), 30, pal["ink"], 600, HORIZONTAL_ALIGNMENT_LEFT))
+	text.add_child(UIKit.heading(str(info["name"]), 32, pal["ink"]))
 	var blurb: Label = UIKit.label(str(info["blurb"]), 20, pal["muted"], 400, HORIZONTAL_ALIGNMENT_LEFT)
 	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.add_child(blurb)
@@ -140,8 +144,10 @@ func _keys_row() -> Button:
 	b.name = "Product_keys"
 	b.custom_minimum_size = Vector2(0, 128)
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = Color(pal["ink"], 0.06)
-	sb.set_corner_radius_all(32)
+	sb.bg_color = pal["card"]
+	sb.border_color = Color(pal["accent"], 0.19)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(22)
 	sb.corner_detail = 10
 	for state: String in ["normal", "hover", "pressed", "disabled"]:
 		b.add_theme_stylebox_override(state, sb)

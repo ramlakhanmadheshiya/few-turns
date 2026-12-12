@@ -49,7 +49,7 @@ func _ready() -> void:
 	icon.position = Vector2(72, 64)
 	icon.size = Vector2(100, 100)
 	add_child(icon)
-	var name_l: Label = UIKit.label("Few Turns", 54, p["ink"], 400, HORIZONTAL_ALIGNMENT_LEFT)
+	var name_l: Label = UIKit.heading("Few Turns", 54, p["ink"])
 	name_l.position = Vector2(196, 78)
 	name_l.size = Vector2(520, 72)
 	add_child(name_l)
@@ -65,7 +65,7 @@ func _ready() -> void:
 	var frame: Panel = Panel.new()
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
 	sb.bg_color = Color(p["ink"], 0.05)
-	sb.set_corner_radius_all(40)
+	sb.set_corner_radius_all(9)
 	frame.add_theme_stylebox_override("panel", sb)
 	# As big as fits in 560 x 720, in the room's own shape.
 	var aspect: float = (float(level["w"]) + 0.6) / (float(level["h"]) + 0.6)
@@ -92,7 +92,7 @@ func _ready() -> void:
 	stars.position = Vector2(0, 950)
 	stars.size = Vector2(1080, 90)
 	add_child(stars)
-	var title: Label = UIKit.label(str(info["title"]), 76, p["ink"], 400)
+	var title: Label = UIKit.heading(str(info["title"]), 72, p["ink"], HORIZONTAL_ALIGNMENT_CENTER)
 	title.position = Vector2(0, 1040)
 	title.size = Vector2(1080, 96)
 	add_child(title)
@@ -124,13 +124,10 @@ func _draw() -> void:
 	var bottom: Color = pal["bottom"]
 	var r: Rect2 = Rect2(Vector2.ZERO, size)
 	draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, 0), r.end, Vector2(0, r.end.y)]), PackedColorArray([top, top, bottom, bottom]))
-	# Soft dots, like the game's backdrop.
-	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.seed = 11
-	var dot: Color = Color(1, 1, 1, 0.3) if not bool(pal.get("dark", false)) else Color(1, 1, 1, 0.08)
-	for i: int in 70:
-		draw_circle(Vector2(rng.randf() * size.x, rng.randf() * size.y), rng.randf_range(2.0, 6.0), dot, true, -1.0, true)
-	draw_line(Vector2(72, 1204), Vector2(860, 1204), Color(pal["ink"], 0.12), 2.0, true)
+	var tint: Color = Color(pal["accent"], 0.08)
+	draw_circle(Vector2(size.x * 0.96, size.y * 0.29), 230.0, tint, true, -1.0, true)
+	draw_circle(Vector2(size.x * 0.04, size.y * 0.71), 230.0, tint, true, -1.0, true)
+	draw_line(Vector2(72, 1204), Vector2(860, 1204), Color(pal["accent"], 0.20), 2.0, true)
 
 
 class _StarRow:

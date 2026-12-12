@@ -1,5 +1,5 @@
 extends Screen
-## One room: lay your arrows, press Go, and the orb rolls once. A miss puts the
+## One room: lay your arrows, press Roll, and the orb rolls once. A miss puts the
 ## orb back at the start (your arrows and the missed path stay) and counts a try;
 ## getting home shows the result card.
 ## Stars: ★★★ first try, ★★ within three tries (or first try with a hint), ★ after.
@@ -20,7 +20,7 @@ const NEW_THINGS: Dictionary = {
 	"cracks": "Cracked floor holds only once",
 	"ordered": "Numbered dots count only in order",
 }
-const TITLES: Array = ["", "Home", "Nicely done", "Clean run"]
+const TITLES: Array = ["", "Home at last", "Pip made it home", "A clean route"]
 ## The finish chime and stars sit well under the in-game sounds: they come right
 ## after the final pop and were the loudest moment in the game.
 const WIN_DB: float = -9.0
@@ -33,7 +33,6 @@ var level: Dictionary = {}
 var board: Board
 var _hud: _Hud
 var _hint_btn: Button
-var _hint_badge: Label
 var _toast: Label
 var _toast_tween: Tween
 var _sheet: Control
@@ -64,7 +63,7 @@ func _ready() -> void:
 	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	col.add_theme_constant_override("separation", 4)
 	add_child(col)
-	col.add_child(make_header("%s  ·  %d" % [pal["name"], index + 1], func() -> void: app.open_levels(chapter_id)))
+	col.add_child(make_header("%s / %02d" % [pal["name"], index + 1], _open_rooms, null, "Rooms"))
 
 	# TRY / TURNS / STARS strip. Messages (why a run missed, tips) show in this same strip,
 	# above the room, so they never cover the playing area.
@@ -91,7 +90,7 @@ func _ready() -> void:
 	board.edit_started.connect(func() -> void: _hide_toast())
 	board.arrows_changed.connect(func(_left: int) -> void: _refresh())
 	board.out_of_arrows.connect(func() -> void:
-		_show_toast("No arrows left  ·  tap one to turn it, or Clear", 2.2)
+		_show_toast("No arrows left  ·  tap one to turn it, or use Restart", 2.2)
 	)
 
 	_toast = UIKit.label("", 24, pal["ink"], 500)
@@ -101,45 +100,30 @@ func _ready() -> void:
 	_toast.modulate.a = 0.0
 	strip.add_child(_toast)
 
-	var bar: HBoxContainer = HBoxContainer.new()
-	bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	bar.add_theme_constant_override("separation", 30)
-	bar.custom_minimum_size = Vector2(0, 112)
-	col.add_child(bar)
-	var grid: Button = UIKit.icon_button("layout-grid", pal, 80.0)
-	grid.name = "LevelsButton"
-	grid.pressed.connect(func() -> void: app.open_levels(chapter_id))
-	bar.add_child(grid)
-	_hint_btn = UIKit.icon_button("lightbulb", pal, 92.0)
+	var dock: VBoxContainer = VBoxContainer.new()
+	dock.add_theme_constant_override("separation", 10)
+	col.add_child(dock)
+	var tools: HBoxContainer = HBoxContainer.new()
+	tools.add_theme_constant_override("separation", 12)
+	dock.add_child(tools)
+	_hint_btn = UIKit.pill("Hint", pal, "soft", Vector2(0, 63), 22)
 	_hint_btn.name = "Hint"
+	_hint_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hint_btn.pressed.connect(_hint)
-	bar.add_child(_hint_btn)
-	_hint_badge = UIKit.label("", 18, pal["top"], 700)
-	var badge_bg: StyleBoxFlat = StyleBoxFlat.new()
-	badge_bg.bg_color = pal["accent"]
-	badge_bg.set_corner_radius_all(15)
-	_hint_badge.add_theme_stylebox_override("normal", badge_bg)
-	_hint_badge.position = Vector2(62, -2)
-	_hint_badge.size = Vector2(30, 30)
-	_hint_btn.add_child(_hint_badge)
-	_go_btn = UIKit.pill("", pal, "accent", Vector2(168, 92), 32)
-	_go_btn.name = "Go"
-	var go_row: HBoxContainer = HBoxContainer.new()
-	go_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	go_row.add_theme_constant_override("separation", 10)
-	go_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	go_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_go_btn.add_child(go_row)
-	var go_icon: TextureRect = UIKit.icon_rect("play", 28.0, Color.WHITE)
-	go_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	go_row.add_child(go_icon)
-	go_row.add_child(UIKit.label("Go", 32, Color.WHITE, 600))
-	_go_btn.pressed.connect(_go)
-	bar.add_child(_go_btn)
-	var restart: Button = UIKit.icon_button("rotate-ccw", pal, 80.0)
+	tools.add_child(_hint_btn)
+	var restart: Button = UIKit.pill("Restart", pal, "soft", Vector2(0, 63), 22)
 	restart.name = "Restart"
+	restart.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	restart.pressed.connect(_restart)
-	bar.add_child(restart)
+	tools.add_child(restart)
+	_go_btn = UIKit.pill("Roll", pal, "primary", Vector2(0, 82), 31)
+	_go_btn.name = "Go"
+	var running: StyleBoxFlat = _go_btn.get_theme_stylebox("normal").duplicate()
+	running.bg_color = (pal["card"] as Color).lerp(pal["accent"], 0.19)
+	_go_btn.add_theme_stylebox_override("disabled", running)
+	_go_btn.add_theme_color_override("font_disabled_color", pal["ink"])
+	_go_btn.pressed.connect(_go)
+	dock.add_child(_go_btn)
 
 	_refresh()
 	if lid == "ch1_01" and not SaveSystem.flag("tutorial_done"):
@@ -205,10 +189,11 @@ func stars_now() -> int:
 
 func _refresh() -> void:
 	_hud.set_state(_tries + 1, stars_now(), board.arrows_left(), board.turns())
-	if SaveSystem.is_supporter():
-		_hint_badge.text = "∞"
-	else:
-		_hint_badge.text = str(SaveSystem.hints_left()) if SaveSystem.hints_left() > 0 else "+"
+	var hints: int = SaveSystem.hints_left()
+	_hint_btn.text = "Hint" if SaveSystem.is_supporter() or hints == 0 else "Hint · %d left" % hints
+	_hint_btn.disabled = board.playing or _done
+	_go_btn.disabled = board.playing or _done
+	_go_btn.text = "Rolling…" if board.playing else "Roll"
 
 
 func _go() -> void:
@@ -219,12 +204,14 @@ func _go() -> void:
 
 func _on_run_started() -> void:
 	_hide_toast()
+	_refresh()
 
 
 func _on_run_finished(cleared: bool) -> void:
 	var lid: String = str(level["id"])
 	if cleared:
 		_done = true
+		_refresh()
 		_win_arrows = board.arrows.duplicate()
 		var attempt: int = _tries + 1
 		_stars = 3 if attempt == 1 and not _hinted else (2 if attempt <= 3 else 1)
@@ -232,7 +219,7 @@ func _on_run_finished(cleared: bool) -> void:
 		Events.level_completed.emit(lid, _stars)
 		AudioManager.play("win", 1.0, WIN_DB)
 		await get_tree().create_timer(0.55).timeout
-		if is_inside_tree():
+		if is_inside_tree() and _done:
 			_show_result(attempt)
 		return
 	# Missed: count the try, say why, and reset the room for the next one.
@@ -244,11 +231,11 @@ func _on_run_finished(cleared: bool) -> void:
 	Haptics.tap(20)
 	var why: String = board.miss_reason()
 	if _tries == 3 and not _hinted:
-		why += "\nStuck? The bulb shows the way"
+		why += "\nStuck? Try a hint"
 		_pulse(_hint_btn)
 	_show_toast(why, 3.0)
 	await get_tree().create_timer(0.25).timeout
-	if is_inside_tree() and not _done:
+	if is_inside_tree() and not _done and not board.playing:
 		board.retry()
 		_refresh()
 
@@ -259,20 +246,20 @@ func _pulse(c: Control) -> void:
 	tw.tween_property(c, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_SINE)
 
 
-## A fresh start: back to try 1 with all three stars on offer.
+## Clears the current layout without changing this room's scoring.
 func _restart() -> void:
 	_close_sheet()
 	_done = false
-	var fresh: bool = _tries > 0 or _hinted
-	_tries = 0
-	_hinted = false
-	SaveSystem.clear_misses(str(level.get("id", "")))
 	board.reset()
 	_refresh()
-	if fresh:
-		_show_toast("Fresh start  ·  try 1", 1.8)
-	else:
-		_show_toast("Arrows cleared", 1.4)
+	_show_toast("Arrows cleared", 1.4)
+
+
+## Again starts a new playthrough after the room has already been cleared.
+func _play_again() -> void:
+	_tries = 0
+	_hinted = false
+	_restart()
 
 
 func _hint() -> void:
@@ -302,7 +289,7 @@ func _show_hint_now() -> bool:
 	if board.show_hint():
 		_hinted = true
 		_refresh()
-		_show_toast("Lay an arrow on each outline, then Go", 3.0)
+		_show_toast("Lay an arrow on each outline, then Roll", 3.0)
 		return true
 	return false
 
@@ -342,19 +329,19 @@ func _ask_for_ad() -> void:
 ## How the clear went, in a few words.
 func _verdict(attempt: int) -> String:
 	if attempt == 1 and not _hinted:
-		return "First try. Perfect."
+		return "Straight home on the first try."
 	if attempt == 1:
 		return "First try, with a hint."
 	if attempt <= 3:
 		return "Cleared on try %d." % attempt
-	return "Try %d. Persistence pays." % attempt
+	return "It took %d tries. Pip is home." % attempt
 
 
 func _show_result(attempt: int) -> void:
 	var sheet: VBoxContainer = _open_sheet()
 	sheet.add_theme_constant_override("separation", 14)
 	sheet.add_child(UIKit.label("%s  ·  LEVEL %d" % [str(pal["name"]).to_upper(), index + 1], 20, pal["accent"], 700))
-	var title: Label = UIKit.label(TITLES[_stars], 54, pal["ink"], 500)
+	var title: Label = UIKit.heading(TITLES[_stars], 49, pal["ink"], HORIZONTAL_ALIGNMENT_CENTER)
 	title.name = "ResultTitle"
 	sheet.add_child(title)
 	var row: _Stars = _Stars.new()
@@ -362,10 +349,12 @@ func _show_result(attempt: int) -> void:
 	row.custom_minimum_size = Vector2(0, 96)
 	sheet.add_child(row)
 	row.play(_stars)
-	sheet.add_child(UIKit.label(_verdict(attempt), 28, pal["ink"], 500))
+	var verdict: Label = UIKit.label(_verdict(attempt), 28, pal["ink"], 500)
+	verdict.name = "ResultVerdict"
+	sheet.add_child(verdict)
 	sheet.add_child(UIKit.label(_stats_line(), 22, pal["muted"], 500))
 	var nxt: Dictionary = Levels.next_after(chapter_id, index)
-	var next_btn: Button = UIKit.pill("Next level" if not nxt.is_empty() else "Chapters", pal, "primary", Vector2(0, 92), 32)
+	var next_btn: Button = UIKit.pill("Next room" if not nxt.is_empty() else "Chapters", pal, "primary", Vector2(0, 92), 32)
 	next_btn.name = "Next"
 	next_btn.pressed.connect(func() -> void:
 		AdManager.between_levels(func() -> void:
@@ -393,8 +382,8 @@ func _show_result(attempt: int) -> void:
 				_show_result(attempt)
 	))
 	actions.add_child(_action("share-2", "SHARE", "Share", func() -> void: app.open_share(_share_info(attempt))))
-	actions.add_child(_action("rotate-ccw", "AGAIN", "Replay", _restart))
-	actions.add_child(_action("layout-grid", "LEVELS", "Levels", func() -> void: app.open_levels(chapter_id)))
+	actions.add_child(_action("rotate-ccw", "AGAIN", "Replay", _play_again))
+	actions.add_child(_action("layout-grid", "LEVELS", "Levels", _open_rooms))
 	_sheet_focus = next_btn
 
 
@@ -501,8 +490,12 @@ func handle_back() -> bool:
 	if _sheet != null and is_instance_valid(_sheet) and not _done:
 		_close_sheet()
 		return true
-	app.open_levels(chapter_id)
+	_open_rooms()
 	return true
+
+
+func _open_rooms() -> void:
+	app.open_levels(chapter_id, index)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -611,7 +604,13 @@ class _Hud:
 		var mid: float = size.x * 0.5
 		var gap: float = minf(200.0, size.x * 0.3)
 		var cols: Array = [mid - gap, mid, mid + gap]
-		var caps: Array = ["TRY", "TURNS", "STARS"]
+		var caps: Array = ["TRY", "ARROWS LEFT", "STARS"]
+		var surface: StyleBoxFlat = StyleBoxFlat.new()
+		surface.bg_color = pal["card"]
+		surface.set_corner_radius_all(23)
+		surface.border_color = Color(pal["accent"], 0.17)
+		surface.set_border_width_all(2)
+		draw_style_box(surface, Rect2(Vector2.ZERO, size))
 		for i: int in 3:
 			var w: float = fv.get_string_size(caps[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 			draw_string(fv, Vector2(cols[i] - w * 0.5, 24), caps[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, pal["muted"])

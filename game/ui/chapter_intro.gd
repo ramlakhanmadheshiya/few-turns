@@ -7,7 +7,7 @@ extends Control
 signal done
 
 const LESSONS: Dictionary = {
-	"ch1": ["Few turns", "Lay arrows on the floor, then press Go. The orb rolls straight and turns on every arrow: take every dot, then roll home."],
+	"ch1": ["Few turns", "Lay arrows on the floor, then press Roll. The orb rolls straight and turns on every arrow: take every dot, then roll home."],
 	"ch2": ["Signs", "Printed signs turn the orb just like your arrows, but they're fixed. Use them, or steer around them."],
 	"ch3": ["Bends", "A bend is a little diagonal wall: the orb banks off it round the corner, whichever way it comes in."],
 	"ch4": ["Switch and gates", "Rolling over the switch flips every gate: shut ones open, open ones shut. Each pass flips them again."],

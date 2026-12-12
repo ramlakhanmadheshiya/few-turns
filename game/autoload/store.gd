@@ -14,9 +14,9 @@ const PRODUCTS: Dictionary = {
 		"perks": ["No ads, every hint free", "6 orb styles with their own trails", "11 colour themes", "5 level keys to open any room", "Yours to keep after one purchase"]},
 	"supporter_pack": {"name": "Supporter pack", "tier": 2, "blurb": "No ads, and every hint free",
 		"perks": ["No ads", "Every hint free, always", "Helps new chapters get made"]},
-	"orb_pack": {"name": "Orb pack", "tier": 1, "blurb": "Comet, Ember, Neon and 3 more", "trial": true,
-		"perks": ["6 more orbs, each with its own trail", "Pick one any time in Settings", "Yours to keep after one purchase"]},
-	"theme_pack": {"name": "Theme pack", "tier": 1, "blurb": "Midnight, Nord, Sepia and 8 more", "trial": true,
+	"orb_pack": {"name": "Orb pack", "tier": 1, "blurb": "Blue Swirl, Ice Pop and four more", "trial": true,
+		"perks": ["Six more colourful marble finishes", "Pick one any time in Settings", "Yours to keep after one purchase"]},
+	"theme_pack": {"name": "Theme pack", "tier": 1, "blurb": "Sugar Cloud, Blue Splash and nine more", "trial": true,
 		"perks": ["11 colour themes, light and dark", "Pick one any time in Settings", "Yours to keep after one purchase"]},
 }
 ## Level keys: consumable, one opens any locked room. Sold 1-10 at a time as

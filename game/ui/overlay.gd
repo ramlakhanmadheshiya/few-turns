@@ -91,7 +91,7 @@ func card_body() -> VBoxContainer:
 ## Title row with a close button.
 func add_title(text: String) -> void:
 	var head: HBoxContainer = HBoxContainer.new()
-	var title: Label = UIKit.label(text, 40, pal["ink"], 600, HORIZONTAL_ALIGNMENT_LEFT)
+	var title: Label = UIKit.heading(text, 42, pal["ink"])
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	var close_btn: Button = UIKit.icon_button("x", pal, 64.0)

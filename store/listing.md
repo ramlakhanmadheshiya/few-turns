@@ -9,16 +9,16 @@ Few Turns: Arrow Puzzle
 
 ## Short description (80 max)
 
-Lay a few arrows, press Go, and guide one orb through every dot and home.
+Lay a few arrows, press Roll, and guide one orb through every dot and home.
 
 ## Full description (4000 max)
 
-Few Turns is a calm arrow puzzle. Each room has a start, a few red dots and a home. You get a handful of arrows: tap a cell to lay one, tap again to turn it, or swipe the way it should point. Press Go and the orb rolls, turning on every arrow. Take every dot, then roll home.
+Few Turns is a calm arrow puzzle. Each room has a start, a few red dots and a home. You get a handful of arrows: tap a cell to lay one, tap again to turn it, or swipe the way it should point. Press Roll and the orb rolls, turning on every arrow. Take every dot, then roll home.
 
 Miss, and the orb goes back to the start. Your arrows stay where you laid them, and the missed path stays faintly on the board with the reason, so you can see what went wrong and adjust. Get home on the first try for three stars.
 
 NOT ONE TURN SPARE
-Every room gives you the fewest arrows that can solve it. A solver has checked all 360 rooms: each can be done with exactly the turns it gives, and not with fewer.
+Every room gives you the fewest arrows that can solve it. A solver has checked all 450 rooms: each can be done with exactly the turns it gives, and not with fewer.
 
 NINE IDEAS, ONE AT A TIME
 Each chapter adds one new idea and opens with a short tutorial room:
@@ -32,8 +32,8 @@ Each chapter adds one new idea and opens with a short tutorial room:
 • Count: numbered dots that only count in order
 • Pair: two orbs that share your arrows
 
-360 ROOMS, A STEADY CLIMB
-Every chapter has 40 rooms. They start gentle and grow harder, with the number of turns climbing from one to five.
+450 ROOMS, A STEADY CLIMB
+Every chapter has 50 rooms. Start with one arrow, build to five, and finish with ten six-arrow challenges.
 
 CALM BY DESIGN
 • Just one short ad every 10 levels, and none mid-level

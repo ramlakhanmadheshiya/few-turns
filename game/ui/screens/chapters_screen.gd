@@ -10,7 +10,7 @@ func _ready() -> void:
 	col.add_theme_constant_override("separation", 12)
 	add_child(col)
 	col.add_child(make_header("Chapters", func() -> void: app.open_home()))
-	var total_stars: Label = UIKit.label("★ %d / %d" % [SaveSystem.total_stars(), Levels.total_levels() * 3], 24, pal["muted"], 600)
+	var total_stars: Label = UIKit.label("%d of %d rooms cleared" % [Levels.total_cleared(), Levels.total_levels()], 24, pal["ink"], 600)
 	total_stars.name = "TotalStars"
 	col.add_child(total_stars)
 	var scroll: TouchScroll = TouchScroll.new()
@@ -47,12 +47,12 @@ func _card(c: Dictionary, index: int) -> Button:
 	var open: bool = Levels.chapter_open(id)
 	var b: Button = Button.new()
 	b.name = "Chapter_" + id
-	b.custom_minimum_size = Vector2(0, 200)
+	b.custom_minimum_size = Vector2(0, 178)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.focus_mode = Control.FOCUS_ALL
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
 	sb.bg_color = cp["bottom"]
-	sb.set_corner_radius_all(36)
+	sb.set_corner_radius_all(24)
 	sb.corner_detail = 12
 	sb.anti_aliasing = true
 	for state: String in ["normal", "hover", "pressed", "disabled"]:
@@ -78,7 +78,7 @@ func _card(c: Dictionary, index: int) -> Button:
 	art.chapter_id = id
 	art.pal = cp
 	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	art.resized.connect(func() -> void: art.area = Rect2(art.size.x * 0.44, 14.0, art.size.x * 0.54, art.size.y - 28.0))
+	art.resized.connect(func() -> void: art.area = Rect2(art.size.x * 0.53, 14.0, art.size.x * 0.45, art.size.y - 28.0))
 	b.add_child(art)
 	var margin: MarginContainer = MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -94,8 +94,8 @@ func _card(c: Dictionary, index: int) -> Button:
 	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.add_child(text)
 	text.add_child(UIKit.label("%02d" % (index + 1), 22, cp["muted"], 600, HORIZONTAL_ALIGNMENT_LEFT))
-	text.add_child(UIKit.label(str(cp["name"]), 48, cp["ink"], 500, HORIZONTAL_ALIGNMENT_LEFT))
-	text.add_child(UIKit.label(str(cp["tagline"]), 22, cp["muted"], 400, HORIZONTAL_ALIGNMENT_LEFT))
+	text.add_child(UIKit.heading(str(cp["name"]), 48, cp["ink"]))
+	text.add_child(UIKit.label(str(cp["tagline"]), 20, cp["muted"], 500, HORIZONTAL_ALIGNMENT_LEFT))
 	var total: int = Levels.level_count(id)
 	var status: HBoxContainer = HBoxContainer.new()
 	status.add_theme_constant_override("separation", 10)
@@ -134,13 +134,16 @@ class _CardBack:
 
 	func _draw() -> void:
 		var sb: StyleBoxFlat = StyleBoxFlat.new()
-		sb.set_corner_radius_all(36)
+		sb.set_corner_radius_all(24)
 		sb.corner_detail = 12
 		sb.anti_aliasing = true
-		sb.bg_color = pal["top"]
+		sb.bg_color = pal["card"]
+		sb.border_color = Color(pal["accent"], 0.22)
+		sb.set_border_width_all(2)
 		draw_style_box(sb, Rect2(Vector2.ZERO, size))
 		# A soft panel behind the scene so it reads as a little window into the chapter.
 		var art: StyleBoxFlat = sb.duplicate()
-		art.bg_color = Color(pal["bottom"], 0.45)
-		art.set_corner_radius_all(26)
-		draw_style_box(art, Rect2(Vector2(size.x * 0.44, 12.0), Vector2(size.x * 0.54, size.y - 24.0)))
+		art.bg_color = (pal["bottom"] as Color).lerp(pal["accent"], 0.12)
+		art.border_color = Color(pal["accent"], 0.17)
+		art.set_corner_radius_all(20)
+		draw_style_box(art, Rect2(Vector2(size.x * 0.53, 12.0), Vector2(size.x * 0.45, size.y - 24.0)))

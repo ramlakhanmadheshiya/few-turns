@@ -1,9 +1,8 @@
 class_name UIKit
 extends RefCounted
-## Small design system: one typeface in a few weights, pill buttons, round icon
-## buttons and labels. Everything is built in code from the active palette.
+## Shared typography, rounded buttons, and elevated panels.
 
-const FONT_PATH: String = "res://assets/fonts/Outfit-Variable.ttf"
+const FONT_PATH: String = "res://assets/fonts/DM-Sans-Variable.ttf"
 const ICON_DIR: String = "res://assets/icons/"
 
 static var _fonts: Dictionary = {}
@@ -40,19 +39,25 @@ static func label(text: String, size: int, color: Color, weight: int = 400, alig
 	return l
 
 
+static func heading(text: String, size: int, color: Color, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+	return label(text, size, color, 850, align)
+
+
 ## The floating card used by every overlay (settings, shop, results...).
 static func card_style(pal: Dictionary) -> StyleBoxFlat:
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	var dark: bool = bool(pal.get("dark", false))
-	sb.bg_color = (pal["top"] as Color).lightened(0.06) if dark else (pal["top"] as Color).lerp(Color.WHITE, 0.4)
-	sb.set_corner_radius_all(44)
+	sb.bg_color = pal["card"]
+	sb.set_corner_radius_all(34)
+	sb.border_color = Color(pal["accent"], 0.16)
+	sb.set_border_width_all(2)
 	sb.corner_detail = 12
 	sb.content_margin_left = 40
 	sb.content_margin_right = 40
 	sb.content_margin_top = 36
 	sb.content_margin_bottom = 36
-	sb.shadow_color = Color(0, 0, 0, 0.16)
-	sb.shadow_size = 30
+	sb.shadow_color = Color("#261B65", 0.22)
+	sb.shadow_size = 24
+	sb.shadow_offset = Vector2(0.0, 10.0)
 	return sb
 
 
@@ -60,7 +65,7 @@ static func card_style(pal: Dictionary) -> StyleBoxFlat:
 static func caption(text: String, pal: Dictionary, size: int = 18, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	var l: Label = label(text.to_upper(), size, pal["muted"], 600, align)
 	var fv: FontVariation = (font(600) as FontVariation).duplicate()
-	fv.spacing_glyph = 3
+	fv.spacing_glyph = 2
 	l.add_theme_font_override("font", fv)
 	return l
 
@@ -79,7 +84,7 @@ static func icon_rect(name: String, size: float, color: Color) -> TextureRect:
 static func _box(fill: Color, radius: int, border: Color = Color.TRANSPARENT, border_w: int = 0) -> StyleBoxFlat:
 	var s: StyleBoxFlat = StyleBoxFlat.new()
 	s.bg_color = fill
-	s.set_corner_radius_all(radius)
+	s.set_corner_radius_all(mini(25, radius))
 	s.corner_detail = 12
 	s.anti_aliasing = true
 	if border_w > 0:
@@ -107,27 +112,26 @@ static func pill(text: String, pal: Dictionary, style: String = "primary", min_s
 	var border: Color = Color.TRANSPARENT
 	var bw: int = 0
 	match style:
-		"primary":
-			fill = ink
-			text_c = bg
-		"accent":
+		"primary", "accent":
 			fill = pal["accent"]
-			text_c = Color.WHITE
+			text_c = bg
 		"soft":
-			fill = Color(ink, 0.08)
+			fill = Color(pal["bottom"], 0.76)
+			border = Color(pal["accent"], 0.15)
+			bw = 2
 			text_c = ink
 		"text":
 			fill = Color(ink, 0.0)
 			text_c = Color(ink, 0.6)
 		_:
-			fill = Color(ink, 0.0)
+			fill = pal["card"]
 			text_c = ink
-			border = Color(ink, 0.22)
+			border = Color(pal["accent"], 0.28)
 			bw = 3
 	var radius: int = int(min_size.y * 0.5)
 	b.add_theme_stylebox_override("normal", _box(fill, radius, border, bw))
-	b.add_theme_stylebox_override("hover", _box(fill.lerp(Color.WHITE, 0.08) if style == "primary" else Color(ink, fill.a + 0.05), radius, border, bw))
-	b.add_theme_stylebox_override("pressed", _box(fill.darkened(0.08) if style == "primary" else Color(ink, fill.a + 0.1), radius, border, bw))
+	b.add_theme_stylebox_override("hover", _box(fill.lerp(bg, 0.08) if style in ["primary", "accent", "soft"] else Color(ink, 0.06), radius, border, bw))
+	b.add_theme_stylebox_override("pressed", _box(fill.lerp(bg, 0.16) if style in ["primary", "accent", "soft"] else Color(ink, 0.11), radius, border, bw))
 	var focus: StyleBoxFlat = _box(Color.TRANSPARENT, radius, Color(pal["accent"], 0.9), 3)
 	focus.expand_margin_left = 6
 	focus.expand_margin_right = 6
@@ -154,7 +158,7 @@ static func icon_button(icon_name: String, pal: Dictionary, diameter: float = 72
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	b.focus_mode = Control.FOCUS_ALL
 	var ink: Color = pal["ink"]
-	var fill: Color = Color(ink, 0.07) if backed else Color.TRANSPARENT
+	var fill: Color = Color(pal["bottom"], 0.62) if backed else Color.TRANSPARENT
 	var r: int = int(diameter)
 	var normal: StyleBoxFlat = _box(fill, r)
 	var pad: float = diameter * 0.27
@@ -164,9 +168,9 @@ static func icon_button(icon_name: String, pal: Dictionary, diameter: float = 72
 		s.content_margin_top = pad
 		s.content_margin_bottom = pad
 	var hover: StyleBoxFlat = normal.duplicate()
-	hover.bg_color = Color(ink, fill.a + 0.06)
+	hover.bg_color = fill.lerp(pal["accent"], 0.19) if backed else Color(pal["accent"], 0.15)
 	var pressed: StyleBoxFlat = normal.duplicate()
-	pressed.bg_color = Color(ink, fill.a + 0.12)
+	pressed.bg_color = fill.lerp(pal["accent"], 0.28) if backed else Color(pal["accent"], 0.26)
 	var focus: StyleBoxFlat = normal.duplicate()
 	focus.bg_color = Color.TRANSPARENT
 	focus.border_color = Color(pal["accent"], 0.9)

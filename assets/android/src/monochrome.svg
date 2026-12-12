@@ -1,21 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <g transform="translate(512 512) scale(0.6) translate(-527 -513)">
-  <!-- start: a ring the orb sets off from -->
-  <circle cx="300" cy="730" r="62" fill="none" stroke="#FFFFFF" stroke-width="22"/>
-  <!-- the way up, dotted -->
-  <g fill="#FFFFFF" opacity="0.75"><circle cx="300" cy="640" r="15"/><circle cx="300" cy="585" r="15"/><circle cx="300" cy="530" r="15"/><circle cx="300" cy="475" r="15"/></g>
-  <!-- the one arrow you laid: it turns the orb right -->
-  <rect x="216" y="246" width="168" height="168" rx="40" fill="none" stroke="#FFFFFF" stroke-width="22"/>
-  <g fill="none" stroke="#FFFFFF" stroke-width="30" stroke-linecap="round" stroke-linejoin="round">
-    <line x1="252" y1="330" x2="348" y2="330"/>
-    <polyline points="308,290 348,330 308,370"/>
-  </g>
-  <g fill="#FFFFFF" opacity="0.75"><circle cx="430" cy="330" r="15"/><circle cx="482" cy="330" r="15"/></g>
-  <!-- the orb, rolling home -->
-  
-  <circle cx="572" cy="330" r="44" fill="#FFFFFF"/>
-  <!-- home -->
-  <circle cx="770" cy="330" r="80" fill="none" stroke="#FFFFFF" stroke-width="22"/>
-  <circle cx="770" cy="330" r="24" fill="#FFFFFF"/>
-  </g>
+  <path fill="white" fill-rule="evenodd" d="M512 283a229 229 0 1 1 0 458 229 229 0 0 1 0-458ZM438 478a13 13 0 0 0-26 0v35a13 13 0 0 0 26 0Zm174 0a13 13 0 0 0-26 0v35a13 13 0 0 0 26 0Zm-140 72a12 12 0 0 0-17 17q57 58 114 0a12 12 0 0 0-17-17q-40 40-80 0Z"/>
+  <path fill="white" d="m752 289 12 31 32 13-32 12-12 32-13-32-31-12 31-13z"/>
 </svg>

@@ -10,7 +10,7 @@ extends SceneTree
 func _init() -> void:
 	var root: String = ProjectSettings.globalize_path("res://")
 	var tile: String = FileAccess.get_file_as_string("res://assets/icon.svg")
-	_render(tile.replace('rx="232"', 'rx="0"'), 512, root.path_join("store/icon_512.png"))
+	_render(tile.replace('rx="224"', 'rx="0"'), 512, root.path_join("store/icon_512.png"))
 	_render(tile, 192, root.path_join("assets/android/icon_main.png"))
 	_render(tile, 348, root.path_join("assets/splash.png"))
 	for layer: String in ["background", "foreground", "monochrome"]:

@@ -32,7 +32,7 @@ func focus_default() -> void:
 
 
 ## Standard header: back button, centred title and a settings button on the right.
-func make_header(title: String, on_back: Callable, right: Control = null) -> Control:
+func make_header(title: String, on_back: Callable, right: Control = null, back_label: String = "") -> Control:
 	if right == null:
 		right = UIKit.icon_button("settings", pal, 72.0)
 		right.name = "SettingsButton"
@@ -40,12 +40,20 @@ func make_header(title: String, on_back: Callable, right: Control = null) -> Con
 	var bar: Control = Control.new()
 	bar.custom_minimum_size = Vector2(0, 96)
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var back: Button = UIKit.icon_button("chevron-left", pal, 72.0)
+	var back: Button
+	if back_label.is_empty():
+		back = UIKit.icon_button("chevron-left", pal, 72.0)
+	else:
+		back = UIKit.pill(back_label, pal, "soft", Vector2(118, 68), 21)
+		back.icon = UIKit.icon("chevron-left")
+		back.add_theme_constant_override("icon_max_width", 19)
+		for state: String in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
+			back.add_theme_color_override("icon_" + state + "_color", pal["ink"])
 	back.name = "Back"
 	back.position = Vector2(0, 12)
 	back.pressed.connect(on_back)
 	bar.add_child(back)
-	var t: Label = UIKit.label(title, 34, pal["ink"], 600)
+	var t: Label = UIKit.heading(title, 40, pal["ink"], HORIZONTAL_ALIGNMENT_CENTER)
 	t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bar.add_child(t)
 	if right != null:

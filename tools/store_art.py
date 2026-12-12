@@ -1,9 +1,8 @@
 """Few Turns store art: the Play Store phone screenshots and the website's images,
 composed from the raw screens tests/capture.gd renders.
 
-Each screenshot is a calm cream page (the Path chapter's colours) with a short
-headline (one *accent* word, in the icon's coral), a quiet line under it, and the
-real game screen on a floating card. Run from the game folder:
+Each page frames a full gameplay capture in the game’s lavender and pink.
+Run from the game folder:
 
   godot --path . res://tests/capture.tscn -- build/store/raw --store
   .venv/bin/python -I tools/store_art.py
@@ -20,21 +19,21 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = os.path.join(ROOT, "build", "store", "raw")
 OUT = os.path.join(ROOT, "store", "screenshots")
 WEB = os.path.join(ROOT, "web", "images")
-FONT = os.path.join(ROOT, "assets", "fonts", "Outfit-Variable.ttf")
+FONT = os.path.join(ROOT, "assets", "fonts", "DM-Sans-Variable.ttf")
 W, H = 1080, 1920
-TOP, BOTTOM = (255, 244, 232), (255, 211, 194)
-INK = (45, 42, 74)
-MUTED = (45, 42, 74, 150)
-ACCENT = (232, 96, 63)
+TOP, BOTTOM = (252, 249, 255), (225, 215, 255)
+INK = (36, 35, 71)
+MUTED = (36, 35, 71, 210)
+ACCENT = (115, 66, 215)
 
 SHOTS = [
     {"name": "01_lay", "raw": "raw_laid", "caption": "Lay a few *turns*.", "sub": "Tap a cell for an arrow, swipe to point it"},
-    {"name": "02_roll", "raw": "raw_rolling", "caption": "Press Go. Roll *home*.", "sub": "Take every red dot on the way"},
-    {"name": "03_fewest", "raw": "raw_room", "caption": "Not one turn *spare*.", "sub": "Each room gives the fewest arrows that work"},
+    {"name": "02_roll", "raw": "raw_rolling", "caption": "Roll the marble *home*.", "sub": "Take every red dot on the way"},
+    {"name": "03_fewest", "raw": "raw_room", "caption": "Make each turn *count*.", "sub": "Each room gives the fewest arrows that work"},
     {"name": "04_ideas", "grid": ["raw_ch3", "raw_ch5", "raw_ch6", "raw_ch9"], "labels": ["Bank", "Spin", "Shift", "Pair"],
      "caption": "One new *idea* a chapter.", "sub": "Bends, spinners, portals, two orbs and more"},
     {"name": "05_hint", "raw": "raw_hint", "caption": "Stuck? See the *way*.", "sub": "A hint outlines every arrow"},
-    {"name": "06_chapters", "raw": "raw_chapters", "caption": "*360* calm rooms.", "sub": "Nine chapters, forty rooms each"},
+    {"name": "06_chapters", "raw": "raw_chapters", "caption": "*450* puzzle rooms.", "sub": "Nine chapters, fifty rooms each"},
     {"name": "07_result", "raw": "raw_result", "caption": "First try, *three* stars.", "sub": "Share the run you found"},
     {"name": "08_home", "raw": "raw_home", "caption": "Think at your own *pace*.", "sub": "No timers  ·  plays offline  ·  daily hints"},
 ]
@@ -46,10 +45,8 @@ WEB_IMAGES = {"home": "raw_home", "path": "raw_laid", "rolling": "raw_rolling", 
 
 def font(size, weight):
     f = ImageFont.truetype(FONT, size)
-    try:
-        f.set_variation_by_axes([weight])
-    except Exception:
-        pass
+    f.set_variation_by_axes([weight if axis["name"] == b"Weight" else axis["default"]
+                             for axis in f.get_variation_axes()])
     return f
 
 
@@ -65,12 +62,15 @@ def gradient(w, h):
 def caption(img, text, sub, y=120):
     """The headline: words in ink, the *starred* one in coral, centred."""
     d = ImageDraw.Draw(img, "RGBA")
-    f = font(84, 600)
     parts = []
     for i, chunk in enumerate(text.split("*")):
         if chunk:
             parts.append((chunk, ACCENT if i % 2 == 1 else INK))
-    total = sum(d.textlength(p, font=f) for p, _ in parts)
+    for size in range(82, 51, -2):
+        f = font(size, 850)
+        total = sum(d.textlength(p, font=f) for p, _ in parts)
+        if total <= img.width - 112:
+            break
     x = (img.width - total) / 2
     for p, col in parts:
         d.text((x, y), p, font=f, fill=col)
@@ -88,12 +88,12 @@ def rounded(im, radius):
     return out
 
 
-def card(page, screen, box, radius=48):
+def card(page, screen, box, radius=14):
     """Pastes a screen into box (x, y, w, h) on a soft shadow."""
     x, y, w, h = box
     shot = screen.resize((w, h), Image.LANCZOS)
     shadow = Image.new("RGBA", page.size, (0, 0, 0, 0))
-    ImageDraw.Draw(shadow).rounded_rectangle([x, y + 24, x + w, y + h + 24], radius, fill=(45, 42, 74, 60))
+    ImageDraw.Draw(shadow).rounded_rectangle([x, y + 24, x + w, y + h + 24], radius, fill=(41, 44, 36, 65))
     shadow = shadow.filter(ImageFilter.GaussianBlur(34))
     page.paste(shadow, (0, 0), shadow)
     r = rounded(shot, radius)
@@ -103,11 +103,6 @@ def card(page, screen, box, radius=48):
 def load(name):
     return Image.open(os.path.join(RAW, name + ".png")).convert("RGB")
 
-
-def screen_only(im):
-    """The game without the test ad strip at the bottom."""
-    # The banner slot is the bottom ~10% on these captures; keep the app above it.
-    return im.crop((0, 0, im.width, int(im.height * 0.887)))
 
 
 def compose(spec):
@@ -123,12 +118,12 @@ def compose(spec):
         for i, name in enumerate(spec["grid"]):
             x = x0 + (i % 2) * (cw + gap)
             y = y0 + (i // 2) * (ch + 100)
-            card(page, screen_only(load(name)).crop((0, 0, 1080, 1440)), (x, y, cw, int(cw * 1440 / 1080)), 36)
+            card(page, load(name).crop((0, 0, 1080, 1440)), (x, y, cw, int(cw * 1440 / 1080)), 36)
             label = spec["labels"][i]
             tw = d.textlength(label, font=fl)
             d.text((x + (cw - tw) / 2, y + int(cw * 1440 / 1080) + 22), label, font=fl, fill=INK)
     else:
-        sc = screen_only(load(spec["raw"]))
+        sc = load(spec["raw"])
         h = 1500
         w = int(h * sc.width / sc.height)
         card(page, sc, ((W - w) // 2, 360, w, h))
@@ -142,8 +137,8 @@ def main():
         compose(spec).save(os.path.join(OUT, spec["name"] + ".png"), optimize=True)
         print("store", spec["name"])
     for name, raw_name in WEB_IMAGES.items():
-        im = screen_only(load(raw_name)).resize((562, int(562 * 1703 / 1080)), Image.LANCZOS)
-        im = im.crop((0, 0, 562, 1000)) if im.height > 1000 else im
+        capture = load(raw_name)
+        im = capture.resize((562, round(562 * capture.height / capture.width)), Image.LANCZOS)
         im.save(os.path.join(WEB, name + ".jpg"), quality=86, optimize=True)
         print("web", name)
 

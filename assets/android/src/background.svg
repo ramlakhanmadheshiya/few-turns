@@ -1,14 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0.88" y2="1">
-      <stop stop-color="#AC96FF"/><stop offset="1" stop-color="#6E52EC"/>
+    <linearGradient id="paper" x2="1" y2="1">
+      <stop stop-color="#FFFEF7"/>
+      <stop offset="1" stop-color="#F0E9FF"/>
     </linearGradient>
-    <radialGradient id="pip" cx="0.36" cy="0.27" r="0.79">
-      <stop stop-color="#FFF1A0"/><stop offset="0.62" stop-color="#FFCB43"/><stop offset="1" stop-color="#F89B30"/>
-    </radialGradient>
   </defs>
-  <rect width="1024" height="1024" rx="0" fill="url(#sky)"/>
-  <circle cx="506" cy="500" r="355" fill="#D2C4FF" opacity=".40"/>
-  <circle cx="506" cy="500" r="298" fill="#BEACFF" opacity=".52"/>
-  <path d="M145 647h224V372h353v176h129" fill="none" stroke="#EAE2FF" stroke-width="20" stroke-linecap="round" stroke-dasharray="20 28"/>
+  <rect width="1024" height="1024" rx="0" fill="url(#paper)"/>
+  <rect x="173" y="174" width="678" height="678" rx="176" fill="#FFFFFF" fill-opacity=".72" stroke="#E5DBF7" stroke-width="10"/>
+  <g fill="#EDE5F9">
+    <circle cx="325" cy="322" r="17"/>
+    <circle cx="512" cy="322" r="17"/>
+    <circle cx="325" cy="512" r="17"/>
+    <circle cx="512" cy="512" r="17"/>
+    <circle cx="700" cy="700" r="17"/>
+  </g>
 </svg>

@@ -4,7 +4,7 @@ extends RefCounted
 
 const CHAPTERS: Dictionary = {
 	"ch1": {"name": "Path", "tagline": "Find the first turn",
-		"accent": "#6351D8", "tint": "#E5DEFF", "special": "#00856D", "special2": "#BB5381"},
+		"accent": "#176452", "tint": "#D4F0E1", "special": "#6550B8", "special2": "#B44B68"},
 	"ch2": {"name": "Signs", "tagline": "Follow the fixed arrows",
 		"accent": "#007D66", "tint": "#C9F5DF", "special": "#345DD4", "special2": "#A14D97"},
 	"ch3": {"name": "Bank", "tagline": "Bounce around corners",
@@ -53,10 +53,10 @@ static func themed(base: Dictionary, id: String) -> Dictionary:
 	var colours: Dictionary = THEMES.get(id, base)
 	var accent: Color = Color(colours["accent"])
 	var tint: Color = Color(colours["tint"])
-	var ink: Color = Color("#242347")
-	var top: Color = Color("#FCFBFF").lerp(tint, 0.15)
-	var bottom: Color = Color("#F3F0FF").lerp(tint, 0.57)
-	var card: Color = Color("#FFFFFF")
+	var ink: Color = Color("#22342E")
+	var top: Color = Color("#FFFEF6")
+	var bottom: Color = Color("#F8F5EA").lerp(tint, 0.30)
+	var card: Color = Color("#FFFFFC")
 	var target: Color = Color("#D62A73")
 	var special: Color = Color(colours["special"])
 	var special2: Color = Color(colours["special2"])

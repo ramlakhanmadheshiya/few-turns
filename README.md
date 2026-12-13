@@ -2,7 +2,7 @@
 
 *A colourful route puzzle for a little marble.* Lay a few arrows on the floor, press Roll, and watch one orb roll through every red dot and home. Every room gives you the fewest turns that can solve it. Walls and extra fixtures are kept only when they affect a route the player can solve, apart from authored tutorial examples.
 
-Made with Godot 4.7.2 (GDScript, Compatibility renderer, so it also runs on the web). It is portrait-first and works with touch, mouse and keyboard. A Brainnova Studio game, by Ramlakhan Madheshiya with Claude as AI co-developer.
+Made with Godot 4.7.2 (GDScript, Compatibility renderer, so it also runs on the web). It is portrait-first and works with touch, mouse and keyboard. A Brainnova Studio game, by Ramlakhan Madheshiya.
 
 **Play / download:** https://theramlakhan.com/BrainnovaStudio/games/few-turns/ (Android APK, and play in the browser once the game is in testing).
 

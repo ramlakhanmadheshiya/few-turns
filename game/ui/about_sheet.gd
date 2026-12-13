@@ -52,8 +52,6 @@ func build() -> void:
 	body.add_child(me)
 	body.add_child(UIKit.label("Game designer and developer", 20, pal["muted"], 400))
 	add_gap(4)
-	body.add_child(UIKit.label("Claude Opus 5.5", 28, pal["ink"], 500))
-	body.add_child(UIKit.label("AI co-developer, by Anthropic", 20, pal["muted"], 400))
 	add_gap(16)
 	var row: HBoxContainer = HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER

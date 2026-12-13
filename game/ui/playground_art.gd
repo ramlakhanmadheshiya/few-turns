@@ -23,12 +23,12 @@ func _draw() -> void:
 		return
 	var dark: bool = pal["dark"]
 	var wall: Color = pal["card"]
-	var sky: Color = Color("#322864") if dark else Color("#EBE5FF")
-	var tint: Color = Color("#6955B6") if dark else Color("#D3C7FF")
+	var sky: Color = Color("#322864") if dark else Color("#E3F4DF")
+	var tint: Color = Color("#6955B6") if dark else Color("#CAEBCD")
 	var mint: Color = Color("#267A78") if dark else Color("#9FEBDA")
 	var pink: Color = Color("#A34482") if dark else Color("#FFA9D5")
 	var violet: Color = Color("#866AFF")
-	_tile(Rect2(Vector2(0, 8), size - Vector2(0, 8)), 37.0, Color("#5135A6", 0.20))
+	_tile(Rect2(Vector2(0, 8), size - Vector2(0, 8)), 37.0, Color("#245A43", 0.18))
 	_tile(Rect2(Vector2.ZERO, size - Vector2(0, 9)), 37.0, sky)
 	var scale_factor: float = minf(size.x / 650.0, size.y / 450.0)
 	var origin: Vector2 = (size - Vector2(650, 450) * scale_factor) * 0.5
@@ -42,7 +42,7 @@ func _draw() -> void:
 	draw_circle(Vector2(141, 132), 8, violet, true, -1.0, true)
 
 	var route: PackedVector2Array = [Vector2(114, 275), Vector2(232, 275), Vector2(232, 177), Vector2(404, 177), Vector2(404, 267), Vector2(524, 267)]
-	draw_polyline(route, Color("#463386", 0.18), 28.0, true)
+	draw_polyline(route, Color("#27614E", 0.20), 28.0, true)
 	for i: int in range(1, route.size()):
 		draw_dashed_line(route[i - 1], route[i], wall, 8.0, 11.0, true, true)
 	_sticker(Vector2(155, 260), -0.21, Color("#54D7C0"), Color("#186E69"), 0)

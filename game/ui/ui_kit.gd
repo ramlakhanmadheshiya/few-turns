@@ -146,6 +146,44 @@ static func pill(text: String, pal: Dictionary, style: String = "primary", min_s
 	return b
 
 
+## A labelled control for the home, appearance selector, and room actions.
+static func action_button(text: String, symbol: String, pal: Dictionary, kind: String, height: int, font_size: int = 25) -> Button:
+	var b: Button = pill(text, pal, "primary" if kind == "solid" else "ghost", Vector2(0, height), font_size)
+	var accent: Color = pal["accent"]
+	var ink: Color = pal["ink"]
+	var surface: Color = pal["card"]
+	var fill: Color = accent if kind == "solid" else surface
+	if kind == "tinted":
+		fill = surface.lerp(accent, 0.16 if pal["dark"] else 0.12)
+	var edge: Color = accent if kind == "solid" else surface.lerp(accent, 0.35)
+	var foreground: Color = Color("#19231F") if pal["dark"] else Color.WHITE
+	if kind != "solid":
+		foreground = ink
+	b.icon = icon(symbol)
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.add_theme_constant_override("icon_max_width", 29)
+	b.add_theme_constant_override("h_separation", 10)
+	for state: String in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+		var colour: Color = fill
+		match state:
+			"hover": colour = fill.lerp(ink, 0.07)
+			"pressed", "hover_pressed": colour = fill.lerp(ink, 0.13)
+			"focus": colour = Color.TRANSPARENT
+			"disabled": colour = surface.lerp(accent, 0.12)
+		var box: StyleBoxFlat = _box(colour, 20, accent if state == "focus" else edge, 3 if state == "focus" else 2)
+		box.content_margin_left = 15
+		box.content_margin_right = 15
+		if state == "focus":
+			box.set_expand_margin_all(4)
+		b.add_theme_stylebox_override(state, box)
+		var text_colour: Color = ink if state == "disabled" else foreground
+		b.add_theme_color_override("font_color" if state == "normal" else "font_" + state + "_color", text_colour)
+		b.add_theme_color_override("icon_" + state + "_color", text_colour)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return b
+
+
 ## A round icon button with an optional soft backing circle.
 static func icon_button(icon_name: String, pal: Dictionary, diameter: float = 72.0, backed: bool = true) -> Button:
 	var b: Button = Button.new()
@@ -259,56 +297,69 @@ static func toggle_row(text: String, value: bool, pal: Dictionary, on_change: Ca
 	return row
 
 
-## A labelled 0..1 volume slider. Plays a tick while dragging so you hear the level.
-static func slider_row(text: String, value: float, pal: Dictionary, on_change: Callable) -> HBoxContainer:
-	var row: HBoxContainer = HBoxContainer.new()
-	row.custom_minimum_size = Vector2(0, 76)
-	row.add_theme_constant_override("separation", 20)
-	var l: Label = label(text, 28, pal["ink"], 500, HORIZONTAL_ALIGNMENT_LEFT)
-	l.custom_minimum_size = Vector2(130, 0)
-	row.add_child(l)
-	var s: HSlider = HSlider.new()
-	s.min_value = 0.0
-	s.max_value = 1.0
-	s.step = 0.05
-	s.value = value
-	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	s.focus_mode = Control.FOCUS_ALL
-	var track: StyleBoxFlat = StyleBoxFlat.new()
-	track.bg_color = Color(pal["ink"], 0.14)
-	track.set_corner_radius_all(6)
-	track.content_margin_top = 6
-	track.content_margin_bottom = 6
+## A volume control with a full-width track and an exact value.
+static func slider_row(text: String, symbol: String, value: float, pal: Dictionary, on_change: Callable) -> PanelContainer:
+	var card: PanelContainer = PanelContainer.new()
+	var surface: Color = (pal["card"] as Color).lerp(pal["accent"], 0.07)
+	var border: Color = (pal["card"] as Color).lerp(pal["accent"], 0.24)
+	card.add_theme_stylebox_override("panel", _box(surface, 20, border, 2))
+	var body: VBoxContainer = VBoxContainer.new()
+	body.add_theme_constant_override("separation", 8)
+	card.add_child(body)
+	var heading_row: HBoxContainer = HBoxContainer.new()
+	heading_row.add_theme_constant_override("separation", 13)
+	body.add_child(heading_row)
+	heading_row.add_child(icon_rect(symbol, 30.0, pal["accent"]))
+	var title: Label = label(text, 24, pal["ink"], 650, HORIZONTAL_ALIGNMENT_LEFT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading_row.add_child(title)
+	var value_label: Label = label("%d%%" % roundi(value * 100), 22, pal["ink"], 650)
+	heading_row.add_child(value_label)
+	var slider: HSlider = HSlider.new()
+	slider.name = "Volume"
+	slider.tooltip_text = text
+	slider.max_value = 1.0
+	slider.step = 0.05
+	slider.set_value_no_signal(value)
+	slider.custom_minimum_size.y = 46
+	slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var track: StyleBoxFlat = _box(Color(pal["ink"], 0.20), 8)
+	track.content_margin_top = 7
+	track.content_margin_bottom = 7
 	var fill: StyleBoxFlat = track.duplicate()
 	fill.bg_color = pal["accent"]
-	s.add_theme_stylebox_override("slider", track)
-	s.add_theme_stylebox_override("grabber_area", fill)
-	s.add_theme_stylebox_override("grabber_area_highlight", fill)
+	slider.add_theme_stylebox_override("slider", track)
+	slider.add_theme_stylebox_override("grabber_area", fill)
+	slider.add_theme_stylebox_override("grabber_area_highlight", fill)
+	slider.add_theme_stylebox_override("focus", _box(Color.TRANSPARENT, 12, pal["accent"], 2))
 	var knob: Texture2D = _knob_texture(pal, false)
-	s.add_theme_icon_override("grabber", knob)
-	s.add_theme_icon_override("grabber_highlight", _knob_texture(pal, true))
-	s.add_theme_icon_override("grabber_disabled", knob)
-	s.value_changed.connect(func(v: float) -> void:
+	slider.add_theme_icon_override("grabber", knob)
+	slider.add_theme_icon_override("grabber_highlight", _knob_texture(pal, true))
+	slider.add_theme_icon_override("grabber_disabled", knob)
+	slider.value_changed.connect(func(v: float) -> void:
+		value_label.text = "%d%%" % roundi(v * 100)
 		on_change.call(v)
-		AudioManager.play("ui_toggle", 1.0)
 	)
-	row.add_child(s)
-	return row
+	slider.drag_ended.connect(func(changed: bool) -> void:
+		if changed and symbol == "speaker":
+			AudioManager.play_ui("ui_toggle")
+	)
+	body.add_child(slider)
+	return card
 
 
 static func _knob_texture(pal: Dictionary, focused: bool) -> Texture2D:
-	var d: int = 40
+	var d: int = 32
 	var img: Image = Image.create(d, d, false, Image.FORMAT_RGBA8)
-	var c: Vector2 = Vector2(d, d) * 0.5
+	var center: Vector2 = Vector2(d, d) * 0.5
+	var edge: Color = pal["accent"]
+	var core: Color = edge.lerp(pal["card"], 0.75 if focused else 0.94)
 	for y: int in d:
 		for x: int in d:
-			var dist: float = Vector2(x + 0.5, y + 0.5).distance_to(c)
-			var ring: float = clampf(d * 0.5 - dist + 0.5, 0.0, 1.0)
-			var inner: float = clampf(d * 0.5 - 5.0 - dist + 0.5, 0.0, 1.0)
-			var edge: Color = pal["accent"] if focused else Color(pal["ink"], 0.18)
-			var col: Color = Color(edge, edge.a * ring).blend(Color(1, 1, 1, inner))
-			img.set_pixel(x, y, col)
+			var dist: float = Vector2(x + 0.5, y + 0.5).distance_to(center)
+			var outer: float = clampf(d * 0.5 - dist + 0.5, 0.0, 1.0)
+			var inner: float = clampf(d * 0.5 - 4.0 - dist + 0.5, 0.0, 1.0)
+			img.set_pixel(x, y, Color(edge, outer).blend(Color(core, inner)))
 	return ImageTexture.create_from_image(img)
 
 

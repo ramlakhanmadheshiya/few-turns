@@ -44,11 +44,8 @@ func make_header(title: String, on_back: Callable, right: Control = null, back_l
 	if back_label.is_empty():
 		back = UIKit.icon_button("chevron-left", pal, 72.0)
 	else:
-		back = UIKit.pill(back_label, pal, "soft", Vector2(118, 68), 21)
-		back.icon = UIKit.icon("chevron-left")
-		back.add_theme_constant_override("icon_max_width", 19)
-		for state: String in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
-			back.add_theme_color_override("icon_" + state + "_color", pal["ink"])
+		back = UIKit.action_button(back_label, "chevron-left", pal, "outline", 68, 21)
+		back.custom_minimum_size.x = 120
 	back.name = "Back"
 	back.position = Vector2(0, 12)
 	back.pressed.connect(on_back)

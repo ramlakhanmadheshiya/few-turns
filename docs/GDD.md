@@ -49,7 +49,7 @@ The rules live in `game/core/route_sim.gd` and, identically, in `tools/route_lab
 
 ## Feel
 Feedback is tiered by importance:
-- **Laying an arrow:** it springs in on a soft tile, a tick, a light haptic. A cell that can't take one shakes red.
+- **Laying an arrow:** it springs in on a soft tile, a clearer placement tick and a firm haptic pulse. A cell that can't take one shakes red.
 - **A turn:** the arrow flashes, a small ring, a tick that climbs in pitch.
 - **A dot:** a ring, particles, a pitched note, a medium shake and a haptic pulse.
 - **Home:** the ring opens with the last dot; going in brings slow motion, a flash and a heavy shake.

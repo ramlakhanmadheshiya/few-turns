@@ -5,7 +5,7 @@ extends Node
 ##   GDScript rules and tools/route_lab.py agree);
 ## - turns climb with the schedule: 1 at the start of a chapter, 5 at level 40 and 6 in the challenges;
 ## - difficulty rises strictly from level 2 to level 50 (level 1 is the tutorial);
-## - every room uses its chapter's idea, and neighbours never play the same shape;
+## - every room uses its chapter's idea and has its own winning route shape;
 ## - nothing sits off the board or on top of something else.
 ## The solver's proof that no room can be done with fewer turns lives in
 ## tools/route_lab.py (`--check`), which is too slow for every run.
@@ -31,6 +31,7 @@ func _check_all() -> void:
 	_board.set_process(false)
 	_board.run_finished.connect(func(won: bool) -> void: _playback_won = won)
 	var ids: Dictionary = {}
+	var shapes: Dictionary = {}
 	var count: int = 0
 	for cid: String in Palette.ids():
 		var path: String = "res://content/levels/%s.json" % cid
@@ -49,8 +50,6 @@ func _check_all() -> void:
 		for i: int in range(2, list.size()):
 			if float(list[i]["difficulty"]) <= float(list[i - 1]["difficulty"]):
 				_fail("%s: level %d is not harder than level %d" % [cid, i + 1, i])
-			if str(list[i].get("sig", "")) == str(list[i - 1].get("sig", "")):
-				_fail("%s: levels %d and %d play the same shape" % [cid, i, i + 1])
 		if float(list[0]["difficulty"]) >= float(list[1]["difficulty"]):
 			_fail("%s: the tutorial room is not the easiest" % cid)
 		for i: int in list.size():
@@ -63,6 +62,12 @@ func _check_all() -> void:
 			if ids.has(id):
 				_fail("duplicate id " + id)
 			ids[id] = true
+			var shape: String = str(lv.get("sig", ""))
+			if shape.is_empty():
+				_fail("%s: missing winning route signature" % id)
+			elif shapes.has(shape):
+				_fail("%s: winning route repeats %s" % [id, shapes[shape]])
+			shapes[shape] = id
 			_check_level(cid, lv)
 			_play_room(cid, lv)
 	if count != CHAPTERS * ROOMS_PER_CHAPTER:

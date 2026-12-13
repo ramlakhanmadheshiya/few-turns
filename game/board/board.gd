@@ -322,13 +322,13 @@ func _set_arrow(c: int, dir: int) -> void:
 	if fresh:
 		_order.append(c)
 		_placed_t[c] = {"t": 0.0, "first": dir, "spin": 0.0}
-		_sound("aim_tick", 1.0, -2.0)
+		_sound("aim_tick", 1.0, 0.0)
 		_add_ring(center(c), cell_size * 0.12, cell_size * 0.5, 0.3, pal["accent"], 3.0)
 	else:
 		var rec: Dictionary = _placed_t[c]
 		rec["t"] = 0.35
-		_sound("aim_tick", 1.25, -4.0)
-	_haptic(8)
+		_sound("aim_tick", 1.23, -2.0)
+	_haptic(40 if fresh else 24)
 	_after_edit()
 
 
@@ -883,14 +883,14 @@ func _draw_arena() -> void:
 	var r: Rect2 = grid.grow(cell_size * 0.25)
 	var accent: Color = pal["accent"]
 	var card: Color = pal["card"]
-	_round_rect(Rect2(r.position + Vector2(0, 8), r.size), 23.0, Color("#372262", 0.18))
-	_round_rect(r, 23.0, card, Color(accent, 0.22), 2.0)
+	_round_rect(Rect2(r.position + Vector2(0, 8), r.size), 23.0, Color(pal["ink"], 0.13))
+	_round_rect(r, 23.0, card, Color(accent, 0.40), 3.0)
 	var width: int = int(level["w"])
 	var height: int = int(level["h"])
 	for y: int in height:
 		for x: int in width:
 			var square: Rect2 = Rect2(grid.position + Vector2(x, y) * cell_size, Vector2.ONE * cell_size)
-			draw_rect(square.grow(-1.2), card.lerp(pal["bottom"], 0.52 if (x + y) % 2 == 0 else 0.25))
+			draw_rect(square.grow(-1.8), card.lerp(accent, 0.13 if (x + y) % 2 == 0 else 0.065))
 
 
 func _round_rect(rect: Rect2, radius: float, color: Color, border: Color = Color.TRANSPARENT, bw: float = 0.0) -> void:

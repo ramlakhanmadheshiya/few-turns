@@ -15,14 +15,15 @@ func build() -> void:
 	name = "Settings"
 	add_title("Settings")
 	var body: VBoxContainer = card_body()
-	body.add_child(UIKit.heading("Sound", 32, pal["ink"]))
-	for item: Array in [["Music", "music_volume", 0.5], ["Sound", "sound_volume", 0.75]]:
+	body.add_theme_constant_override("separation", 10)
+	body.add_child(UIKit.heading("Audio", 32, pal["ink"]))
+	for item: Array in [["Music", "music_volume", 0.5, "music"], ["Sound effects", "sound_volume", 0.75, "speaker"]]:
 		var key: String = item[1]
-		var row: Control = UIKit.slider_row(item[0], float(SaveSystem.get_setting(key, item[2])), pal, func(v: float) -> void: SaveSystem.set_setting(key, v))
+		var row: Control = UIKit.slider_row(item[0], item[3], float(SaveSystem.get_setting(key, item[2])), pal, func(v: float) -> void: SaveSystem.set_setting(key, v))
 		row.name = "Row_" + key
 		body.add_child(row)
 		if _first_focus == null:
-			_first_focus = row.get_child(1)
+			_first_focus = row.find_child("Volume", true, false)
 	body.add_child(UIKit.heading("Play", 32, pal["ink"]))
 	for item: Array in [["Vibration", "haptics"], ["Screen shake", "shake"], ["Longer guide", "long_guide"]]:
 		var tkey: String = item[1]
@@ -31,12 +32,20 @@ func build() -> void:
 		body.add_child(trow)
 	add_gap(12)
 	body.add_child(UIKit.heading("Appearance", 32, pal["ink"]))
+	var selector: PanelContainer = PanelContainer.new()
+	var rail: StyleBoxFlat = StyleBoxFlat.new()
+	rail.bg_color = (pal["card"] as Color).lerp(pal["accent"], 0.11)
+	rail.set_corner_radius_all(24)
+	for side: Side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		rail.set_content_margin(side, 6)
+	selector.add_theme_stylebox_override("panel", rail)
+	body.add_child(selector)
 	var appearance: HBoxContainer = HBoxContainer.new()
-	appearance.add_theme_constant_override("separation", 12)
-	body.add_child(appearance)
+	appearance.add_theme_constant_override("separation", 8)
+	selector.add_child(appearance)
 	for id: String in ["light", "dark"]:
 		var active: bool = SaveSystem.get_setting("appearance", "light") == id
-		var option: Button = UIKit.pill(id.capitalize(), pal, "primary" if active else "soft", Vector2(0, 65), 23)
+		var option: Button = UIKit.action_button(id.capitalize(), "sun" if id == "light" else "moon", pal, "solid" if active else "outline", 64, 23)
 		option.name = "Appearance_" + id
 		option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		option.toggle_mode = true

@@ -8,6 +8,7 @@ must change together.
     python3 tools/route_lab.py                 build every chapter into content/levels/
     python3 tools/route_lab.py ch3             build one chapter
     python3 tools/route_lab.py --curate        clean up shipped room layouts in place
+    python3 tools/route_lab.py --diversify     replace near-identical routes across chapters
     python3 tools/route_lab.py --check-layout  re-solve every room and audit its fixtures
 
 The grid: x to the right, y down. Directions 0 right, 1 down, 2 left, 3 up; turning
@@ -33,6 +34,8 @@ import math
 import os
 import random
 import sys
+from collections import defaultdict
+from itertools import groupby
 from multiprocessing import Pool
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -753,7 +756,7 @@ def signature(lv, solution):
 
 
 def make_candidate(args):
-    chapter, n, seed = args
+    chapter, n, seed, *sizes = args
     rng = random.Random(seed)
     idea = chapter["idea"]
     order = [c["idea"] for c in CHAPTERS]
@@ -762,13 +765,13 @@ def make_candidate(args):
     if idea in ("ordered", "twin"):
         feats.append(idea)
     # From about level 16, mix in one earlier idea now and then.
-    if n >= 16 and earlier and rng.random() < 0.55:
+    if (n >= 16 or (sizes and idea == "ordered")) and earlier and rng.random() < 0.55:
         extra = rng.choice([f for f in earlier if f not in ("twin",)])
         if extra not in feats:
             feats.append(extra)
     goal = turn_goal(n)
-    w, h = board_size(n, rng)
-    dots = dot_goal(n, rng)
+    w, h = sizes[0] if sizes else board_size(n, rng)
+    dots = max(2 if idea == "ordered" else 1, dot_goal(n, rng))
     walk = Walk(rng, w, h, goal, dots, [f for f in feats if f not in ("ordered", "twin")], idea)
     walk.feats = feats
     lv = walk.build()
@@ -835,8 +838,6 @@ def finish_intro(cid):
     out["ticks"] = max(e[0] for e in ev)
     out["nodes"] = res["total"]
     out["sig"] = signature(lv, sol)
-    if n > BASE_ROOMS:
-        out["waypoints"] = sorted({e[0] for e in ev if e[1] in {"arrow", "portal", "bend", "spinner", "sign"}} | {ticks})
     out["uses"] = sorted(used)
     out["effort"] = 0.0
     return out
@@ -1187,6 +1188,121 @@ def curate_campaign(pool, want):
             write_chapter(describe_curation(chapters[cid], results))
 
 
+def route_rhythm(room):
+    """Direction pattern and straight-leg lengths of the canonical winning route."""
+    shape = route_shape(room)
+    steps = ((bx - ax, by - ay) for (ax, ay), (bx, by) in zip(shape, shape[1:]))
+    legs = [(direction, sum(1 for _ in group)) for direction, group in groupby(steps)]
+    return tuple(direction for direction, _ in legs), tuple(length for _, length in legs)
+
+
+def layout_shape(room):
+    """Compare board furniture, including directions, under all grid symmetries."""
+    variants = []
+    fixtures = ("starts", "dots", "signs", "bends", "spinners", "switches", "gates", "cracks", "blocks")
+    vectors = list(zip(DX, DY))
+    for swap in (False, True):
+        width, height = (room["h"], room["w"]) if swap else (room["w"], room["h"])
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                def point(x, y):
+                    x, y = (y, x) if swap else (x, y)
+                    return x if sx > 0 else width - 1 - x, y if sy > 0 else height - 1 - y
+
+                def direction(d):
+                    x, y = vectors[d][::-1] if swap else vectors[d]
+                    return vectors.index((x * sx, y * sy))
+
+                def tile(key, x, y, *data):
+                    if key in ("starts", "signs", "spinners"):
+                        data = [direction(data[0])]
+                    elif key == "bends":
+                        out = direction(BEND[data[0]][0])
+                        data = [0 if BEND[0][direction(0)] == out else 1]
+                    return (*point(x, y), *data)
+
+                groups = tuple(tuple(sorted(tile(key, *item) for item in room.get(key, [])))
+                               for key in fixtures)
+                portals = tuple(sorted(tuple(sorted((point(x, y), point(a, b))))
+                                       for x, y, a, b in room.get("portals", [])))
+                variants.append((width, height, point(*room["home"]), groups, portals))
+    return min(variants)
+
+
+def similar_room(rhythm, routes):
+    directions, lengths = rhythm
+    for other_lengths, room_id in routes[directions]:
+        if sum(abs(a - b) for a, b in zip(lengths, other_lengths)) <= 1:
+            return room_id
+    return ""
+
+
+def read_campaign():
+    campaign = {}
+    for chapter in CHAPTERS:
+        with open(os.path.join(OUT_DIR, chapter["id"] + ".json")) as source:
+            campaign[chapter["id"]] = json.load(source)
+    return campaign
+
+
+def diversify_campaign(pool):
+    campaign = read_campaign()
+    routes = defaultdict(list)
+    repeats = []
+    changed = set()
+    # Protect openings that introduce a new mechanic, then keep the first
+    # occurrence of each route and replace its near copies.
+    ordered = [(chapter, room) for chapter in CHAPTERS
+               for room in campaign[chapter["id"]]["levels"]]
+    ordered.sort(key=lambda item: not item[1].get("intro", False))
+    for chapter, room in ordered:
+        rhythm = route_rhythm(room)
+        similar = similar_room(rhythm, routes)
+        if similar and not room.get("intro", False):
+            repeats.append((chapter, room, similar))
+            continue
+        if similar:
+            raise ValueError(f'{room["id"]}: tutorial is too close to {similar}')
+        routes[rhythm[0]].append((rhythm[1], room["id"]))
+    print(f"{len(repeats)} repeated or near-identical routes to replace", flush=True)
+    for chapter, old, similar in repeats:
+        number = old["number"]
+        seed = 921713 + 110003 * CHAPTERS.index(chapter) + number * 509
+        replacement = None
+        for batch in range(12):
+            dimensions = ((6, 8), (7, 9), (8, 7), (8, 9), (9, 8), (9, 10))
+            jobs = [(chapter, number, seed + 72 * batch + i,
+                     dimensions[(batch + i // 12) % len(dimensions)]) for i in range(72)]
+            candidates = []
+            for candidate in pool.imap(make_candidate, jobs, chunksize=3):
+                if not candidate or candidate["solutions"] > (1 if number > BASE_ROOMS else 3):
+                    continue
+                rhythm = route_rhythm(candidate)
+                if not similar_room(rhythm, routes):
+                    candidates.append((candidate, rhythm))
+            candidates.sort(key=lambda pair: abs(pair[0]["effort"] - old["effort"]))
+            for candidate, rhythm in candidates:
+                candidate.update({key: old[key] for key in ("id", "number", "difficulty")})
+                try:
+                    candidate, _, _ = curate_room(candidate)
+                except ValueError:
+                    continue
+                if check_curated_room(candidate):
+                    continue
+                replacement = candidate
+                routes[rhythm[0]].append((rhythm[1], candidate["id"]))
+                break
+            if replacement:
+                break
+        if not replacement:
+            raise ValueError(f'{old["id"]}: no distinct replacement for route shared with {similar}')
+        campaign[chapter["id"]]["levels"][number - 1] = replacement
+        changed.add(chapter["id"])
+        print(f'{old["id"]}: replaced route similar to {similar}', flush=True)
+    for cid in sorted(changed):
+        write_chapter(campaign[cid])
+
+
 def check_room(lv, check_layout=False):
     r, state = play(lv, arrows_of(lv, lv["solution"]))
     res = solve(lv, max_budget=lv["turns"], cap=12)
@@ -1225,11 +1341,25 @@ def check_all(pool, want, check_layout=False):
     bad = 0
     count = 0
     check = check_curated_room if check_layout else check_room
+    routes = defaultdict(list)
+    layouts = {}
+    campaign = read_campaign()
     for ch in CHAPTERS:
         if want and ch["id"] not in want:
             continue
-        with open(os.path.join(OUT_DIR, ch["id"] + ".json")) as source:
-            rooms = json.load(source)["levels"]
+        rooms = campaign[ch["id"]]["levels"]
+        for room in rooms:
+            layout = layout_shape(room)
+            if layout in layouts:
+                print(f'BAD {room["id"]}: layout copies {layouts[layout]}', flush=True)
+                bad += 1
+            layouts[layout] = room["id"]
+            directions, lengths = route_rhythm(room)
+            similar = similar_room((directions, lengths), routes)
+            if similar:
+                print(f'BAD {room["id"]}: route too similar to {similar}', flush=True)
+                bad += 1
+            routes[directions].append((lengths, room["id"]))
         shapes = {route_shape(room) for room in rooms}
         if len(rooms) != LEVELS_PER_CHAPTER or len(shapes) != len(rooms):
             print(f'BAD {ch["id"]}: {len(rooms)} rooms, {len(shapes)} distinct routes', flush=True)
@@ -1249,6 +1379,9 @@ def main(argv):
     with Pool(max(1, min(8, (os.cpu_count() or 2) - 1))) as pool:
         if "--check" in argv or "--check-layout" in argv:
             raise SystemExit(check_all(pool, want, "--check-layout" in argv))
+        if "--diversify" in argv:
+            diversify_campaign(pool)
+            return
         if "--curate" in argv:
             curate_campaign(pool, want)
             return

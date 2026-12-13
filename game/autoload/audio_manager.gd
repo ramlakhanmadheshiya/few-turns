@@ -5,7 +5,7 @@ extends Node
 
 const MUSIC_DIR: String = "res://assets/audio/music/"
 const SFX_DIR: String = "res://assets/audio/sfx/"
-const MUSIC_DB: float = -12.0
+const MUSIC_DB: float = -6.0
 ## C major pentatonic, two octaves: dots climb this ladder within a run.
 const PENTATONIC: Array[float] = [1.0, 1.125, 1.25, 1.5, 1.6667, 2.0, 2.25, 2.5, 3.0]
 
@@ -177,7 +177,7 @@ func play_note(id: String, step: int, volume_db: float = 0.0) -> void:
 
 
 func play_ui(id: String = "ui_tap") -> void:
-	play(id, 1.0, -2.0)
+	play(id, 1.0, -1.0)
 
 
 func _on_setting(_key: String, _value: Variant) -> void:

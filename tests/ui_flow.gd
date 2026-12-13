@@ -73,7 +73,14 @@ func _appearance_matches(dark: bool) -> bool:
 func _run() -> void:
 	await _wait(0.6)
 	_check(_screen_is("home_screen.gd"), "starts on the home screen")
-	_check(_find("Shop") != null, "home has a shop button")
+	var shop: Control = _find("Shop")
+	var settings_button: Control = _find("SettingsButton")
+	_check(shop != null and settings_button != null and settings_button.position.x - shop.get_rect().end.x >= 96,
+		"home separates Shop and Settings")
+	var play: Control = _find("Play")
+	var chapters: Control = _find("Chapters")
+	_check(chapters.get_global_rect().position.y - play.get_global_rect().end.y >= 18,
+		"home provides space between its two main actions")
 	_check((_find("Title") as Label).text == "Few Turns", "home shows the name, capitalised, on one line")
 	_check(_find("Play") != null and _find("Chapters") != null and _find("Continue") != null, "home keeps Play, the continue line and Chapters")
 	_check(SaveSystem._defaults()["settings"]["appearance"] == "light", "Light is the default for new and existing saves")
@@ -96,6 +103,11 @@ func _run() -> void:
 	_check(board.turns() == 1 and board.arrows_left() == 1, "the first room gives one turn")
 	_check(_find("Tutorial") != null and _find("Go") != null, "first play shows the hands-on tutorial and Roll button")
 	_check((_find("Back") as Button).text == "Rooms" and (_find("Restart") as Button).text == "Restart", "Rooms and Restart are separate, named controls")
+	var dock: Control = _find("RoomActions")
+	for name: String in ["Hint", "Restart", "Go"]:
+		var action: Button = _find(name)
+		_check(action.icon != null and action.size.y >= 90 and dock.get_global_rect().encloses(action.get_global_rect()),
+			"%s has a visible, large control within the dock" % action.text)
 
 	# A miss puts the orb back at the start and says why.
 	(_find("Go") as Button).pressed.emit()

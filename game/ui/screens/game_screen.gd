@@ -23,8 +23,8 @@ const NEW_THINGS: Dictionary = {
 const TITLES: Array = ["", "Home at last", "Pip made it home", "A clean route"]
 ## The finish chime and stars sit well under the in-game sounds: they come right
 ## after the final pop and were the loudest moment in the game.
-const WIN_DB: float = -9.0
-const STAR_DB: float = -7.0
+const WIN_DB: float = -5.0
+const STAR_DB: float = -5.0
 
 var chapter_id: String = "ch1"
 var index: int = 0
@@ -61,21 +61,29 @@ func _ready() -> void:
 	_tries = 0 if SaveSystem.is_cleared(lid) else SaveSystem.misses(lid)
 	var col: VBoxContainer = VBoxContainer.new()
 	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	col.add_theme_constant_override("separation", 4)
+	col.add_theme_constant_override("separation", 14)
 	add_child(col)
-	col.add_child(make_header("%s / %02d" % [pal["name"], index + 1], _open_rooms, null, "Rooms"))
+	var options: Button = UIKit.action_button("", "settings", pal, "outline", 68)
+	options.name = "SettingsButton"
+	options.tooltip_text = "Settings"
+	options.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	options.custom_minimum_size.x = 70
+	options.pressed.connect(func() -> void: app.open_settings(true))
+	col.add_child(make_header("%s · %02d" % [pal["name"], index + 1], _open_rooms, options, "Rooms"))
 
-	# TRY / TURNS / STARS strip. Messages (why a run missed, tips) show in this same strip,
-	# above the room, so they never cover the playing area.
-	var strip: Control = Control.new()
-	strip.name = "Strip"
-	strip.custom_minimum_size = Vector2(0, 92)
-	col.add_child(strip)
+	# Keep the counters readable while an instruction or miss reason is shown.
 	_hud = _Hud.new()
 	_hud.name = "Hud"
 	_hud.pal = pal
-	_hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	strip.add_child(_hud)
+	_hud.custom_minimum_size.y = 98
+	col.add_child(_hud)
+
+	_toast = UIKit.label("", 24, pal["ink"], 600)
+	_toast.name = "Toast"
+	_toast.custom_minimum_size.y = 60
+	_toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_toast.modulate.a = 0.0
+	col.add_child(_toast)
 
 	var stage: Control = Control.new()
 	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -93,35 +101,21 @@ func _ready() -> void:
 		_show_toast("No arrows left  ·  tap one to turn it, or use Restart", 2.2)
 	)
 
-	_toast = UIKit.label("", 24, pal["ink"], 500)
-	_toast.name = "Toast"
-	_toast.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_toast.modulate.a = 0.0
-	strip.add_child(_toast)
-
-	var dock: VBoxContainer = VBoxContainer.new()
-	dock.add_theme_constant_override("separation", 10)
+	var dock: HBoxContainer = HBoxContainer.new()
+	dock.name = "RoomActions"
+	dock.add_theme_constant_override("separation", 16)
 	col.add_child(dock)
-	var tools: HBoxContainer = HBoxContainer.new()
-	tools.add_theme_constant_override("separation", 12)
-	dock.add_child(tools)
-	_hint_btn = UIKit.pill("Hint", pal, "soft", Vector2(0, 63), 22)
+	_hint_btn = UIKit.action_button("Hint", "lightbulb", pal, "tinted", 92, 25)
 	_hint_btn.name = "Hint"
-	_hint_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hint_btn.pressed.connect(_hint)
-	tools.add_child(_hint_btn)
-	var restart: Button = UIKit.pill("Restart", pal, "soft", Vector2(0, 63), 22)
+	dock.add_child(_hint_btn)
+	var restart: Button = UIKit.action_button("Restart", "rotate-ccw", pal, "outline", 92, 25)
 	restart.name = "Restart"
-	restart.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	restart.pressed.connect(_restart)
-	tools.add_child(restart)
-	_go_btn = UIKit.pill("Roll", pal, "primary", Vector2(0, 82), 31)
+	dock.add_child(restart)
+	_go_btn = UIKit.action_button("Roll", "play", pal, "solid", 92, 30)
 	_go_btn.name = "Go"
-	var running: StyleBoxFlat = _go_btn.get_theme_stylebox("normal").duplicate()
-	running.bg_color = (pal["card"] as Color).lerp(pal["accent"], 0.19)
-	_go_btn.add_theme_stylebox_override("disabled", running)
-	_go_btn.add_theme_color_override("font_disabled_color", pal["ink"])
+	_go_btn.size_flags_stretch_ratio = 1.5
 	_go_btn.pressed.connect(_go)
 	dock.add_child(_go_btn)
 
@@ -190,7 +184,8 @@ func stars_now() -> int:
 func _refresh() -> void:
 	_hud.set_state(_tries + 1, stars_now(), board.arrows_left(), board.turns())
 	var hints: int = SaveSystem.hints_left()
-	_hint_btn.text = "Hint" if SaveSystem.is_supporter() or hints == 0 else "Hint · %d left" % hints
+	_hint_btn.text = "Hint" if SaveSystem.is_supporter() or hints == 0 else "Hint · %d" % hints
+	_hint_btn.tooltip_text = "Hint (%d remaining today)" % hints if not SaveSystem.is_supporter() else "Hint"
 	_hint_btn.disabled = board.playing or _done
 	_go_btn.disabled = board.playing or _done
 	_go_btn.text = "Rolling…" if board.playing else "Roll"
@@ -467,11 +462,9 @@ func _show_toast(text: String, seconds: float) -> void:
 		_toast_tween.kill()
 	_toast_tween = create_tween().set_parallel(true)
 	_toast_tween.tween_property(_toast, "modulate:a", 1.0, 0.25)
-	_toast_tween.tween_property(_hud, "modulate:a", 0.0, 0.2)
 	if seconds > 0.0:
 		_toast_tween.chain().tween_interval(seconds)
 		_toast_tween.chain().tween_property(_toast, "modulate:a", 0.0, 0.35)
-		_toast_tween.tween_property(_hud, "modulate:a", 1.0, 0.35)
 
 
 func _hide_toast() -> void:
@@ -480,7 +473,6 @@ func _hide_toast() -> void:
 			_toast_tween.kill()
 		_toast_tween = create_tween().set_parallel(true)
 		_toast_tween.tween_property(_toast, "modulate:a", 0.0, 0.25)
-		_toast_tween.tween_property(_hud, "modulate:a", 1.0, 0.25)
 
 
 func handle_back() -> bool:
@@ -608,14 +600,17 @@ class _Hud:
 		var surface: StyleBoxFlat = StyleBoxFlat.new()
 		surface.bg_color = pal["card"]
 		surface.set_corner_radius_all(23)
-		surface.border_color = Color(pal["accent"], 0.17)
+		surface.border_color = Color(pal["accent"], 0.32)
 		surface.set_border_width_all(2)
 		draw_style_box(surface, Rect2(Vector2.ZERO, size))
+		var divider: Color = Color(pal["accent"], 0.30)
+		for x: float in [mid - gap * 0.5, mid + gap * 0.5]:
+			draw_line(Vector2(x, 20), Vector2(x, size.y - 20.0), divider, 2.0, true)
 		for i: int in 3:
 			var w: float = fv.get_string_size(caps[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 			draw_string(fv, Vector2(cols[i] - w * 0.5, 24), caps[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, pal["muted"])
 		var num: String = str(attempt)
-		var nf: Font = UIKit.font(300)
+		var nf: Font = UIKit.font(750)
 		var nw: float = nf.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, 46).x
 		draw_string(nf, Vector2(cols[0] - nw * 0.5, 74), num, HORIZONTAL_ALIGNMENT_LEFT, -1, 46, pal["ink"])
 		# One small arrow per turn: solid while it's still yours to lay.

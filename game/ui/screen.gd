@@ -44,8 +44,8 @@ func make_header(title: String, on_back: Callable, right: Control = null, back_l
 	if back_label.is_empty():
 		back = UIKit.icon_button("chevron-left", pal, 72.0)
 	else:
-		back = UIKit.action_button(back_label, "chevron-left", pal, "outline", 68, 21)
-		back.custom_minimum_size.x = 120
+		back = UIKit.action_button(back_label, "chevron-left", pal, "outline", 72, 21)
+		back.custom_minimum_size.x = 132
 	back.name = "Back"
 	back.position = Vector2(0, 12)
 	back.pressed.connect(on_back)

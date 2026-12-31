@@ -5,7 +5,9 @@ extends Node
 
 const MUSIC_DIR: String = "res://assets/audio/music/"
 const SFX_DIR: String = "res://assets/audio/sfx/"
-const MUSIC_DB: float = -6.0
+const MUSIC_DB: float = -8.0
+## The marble's rolling loop sits well under everything else.
+const ROLL_DB: float = -13.0
 ## C major pentatonic, two octaves: dots climb this ladder within a run.
 const PENTATONIC: Array[float] = [1.0, 1.125, 1.25, 1.5, 1.6667, 2.0, 2.25, 2.5, 3.0]
 
@@ -14,6 +16,8 @@ var _music: Array[AudioStreamPlayer] = []
 var _active: int = 0
 var _current_track: String = ""
 var _sfx: Array[AudioStreamPlayer] = []
+var _roll: AudioStreamPlayer
+var _roll_tween: Tween
 var _cursor: int = 0
 var _cache: Dictionary = {}
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -42,6 +46,10 @@ func _ready() -> void:
 		p.bus = "SFX"
 		add_child(p)
 		_sfx.append(p)
+	_roll = AudioStreamPlayer.new()
+	_roll.bus = "SFX"
+	_roll.volume_db = -60.0
+	add_child(_roll)
 	# Browsers only allow audio after a user gesture.
 	_unlocked = not OS.has_feature("web")
 	Events.setting_changed.connect(_on_setting)
@@ -169,6 +177,33 @@ func play(id: String, pitch: float = -1.0, volume_db: float = 0.0) -> void:
 	p.pitch_scale = pitch if pitch > 0.0 else _rng.randf_range(0.95, 1.05)
 	p.volume_db = volume_db
 	p.play()
+
+
+## The soft rumble of the orb rolling: fades in while a run plays, out when it ends.
+func set_roll(on: bool, pitch: float = 1.0) -> void:
+	if _silent() or _roll == null:
+		return
+	if _roll_tween != null:
+		_roll_tween.kill()
+	if on:
+		if _roll.stream == null:
+			var stream: AudioStream = _load(SFX_DIR + "roll.wav")
+			if stream is AudioStreamWAV:
+				(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
+				(stream as AudioStreamWAV).loop_end = int(stream.get_length() * float((stream as AudioStreamWAV).mix_rate))
+			_roll.stream = stream
+		if _roll.stream == null:
+			return
+		_roll.pitch_scale = pitch
+		if not _roll.playing:
+			_roll.volume_db = -40.0
+			_roll.play(_rng.randf() * 1.5)
+		_roll_tween = create_tween()
+		_roll_tween.tween_property(_roll, "volume_db", ROLL_DB, 0.18)
+	elif _roll.playing:
+		_roll_tween = create_tween()
+		_roll_tween.tween_property(_roll, "volume_db", -50.0, 0.22)
+		_roll_tween.tween_callback(_roll.stop)
 
 
 ## The n-th note of the pop ladder, so combo chains sound like a melody.

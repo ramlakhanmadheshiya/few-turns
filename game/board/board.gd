@@ -55,6 +55,8 @@ var _slowmo: float = 0.0
 var _rate: float = 1.0
 var _fast: float = 1.0
 var _combo: int = 0
+## This board switched the rolling sound on (so it is the one to switch it off).
+var _rolling: bool = false
 var _trails: Array = []
 var _orb_pos: Array = []
 var _shown: Dictionary = {}
@@ -167,7 +169,19 @@ func _restore() -> void:
 	queue_redraw()
 
 
+func _exit_tree() -> void:
+	_roll_sound(false)
+
+
+func _roll_sound(on: bool) -> void:
+	if on == _rolling or (on and (quiet or demo)):
+		return
+	_rolling = on
+	AudioManager.set_roll(on)
+
+
 func _stop_playback() -> void:
+	_roll_sound(false)
 	playing = false
 	_run = {}
 	_settle = -1.0
@@ -403,6 +417,7 @@ func go() -> void:
 	_kick = 1.0
 	_add_trauma(0.06)
 	_sound("launch")
+	_roll_sound(true)
 	_haptic(8)
 	for c: Variant in _live["cells"]:
 		_add_ring(center(int(c)), cell_size * 0.2, cell_size * 0.55, 0.3, pal["orb"], 3.0)
@@ -467,6 +482,7 @@ func _advance(delta: float) -> void:
 		if _tick_i >= int(_run["ticks"]):
 			_tick_t = 1.0
 			_settle = 0.0
+			_roll_sound(false)
 			if str(_run["result"]) == RouteSim.LOOP:
 				_on_loop()
 			break
@@ -529,7 +545,7 @@ func _apply_event(e: Dictionary) -> void:
 		"arrow", "sign":
 			_flash[c] = 1.0
 			_add_ring(pos, cell_size * 0.15, cell_size * 0.5, 0.3, Color(pal["ink"], 0.5), 3.0)
-			_sound("bounce", 1.0 + 0.04 * float(_combo % 5))
+			_sound("bounce", 1.0 + 0.03 * float(_tick_i % 6), -2.0)
 			_add_trauma(0.04)
 			_haptic(5)
 		"bend":
@@ -880,17 +896,21 @@ func _draw() -> void:
 
 func _draw_arena() -> void:
 	var grid: Rect2 = grid_rect()
-	var r: Rect2 = grid.grow(cell_size * 0.25)
+	var r: Rect2 = grid.grow(cell_size * 0.22)
 	var accent: Color = pal["accent"]
 	var card: Color = pal["card"]
-	_round_rect(Rect2(r.position + Vector2(0, 8), r.size), 23.0, Color(pal["ink"], 0.13))
-	_round_rect(r, 23.0, card, Color(accent, 0.40), 3.0)
+	var radius: float = clampf(cell_size * 0.34, 18.0, 34.0)
+	# A white tray with a lip, like every raised surface in the game.
+	_round_rect(Rect2(r.position + Vector2(0, 10), r.size), radius, pal["line"])
+	_round_rect(r, radius, card, pal["line"], 2.0)
 	var width: int = int(level["w"])
 	var height: int = int(level["h"])
+	var inset: float = maxf(2.0, cell_size * 0.035)
+	var tile_r: float = cell_size * 0.16
 	for y: int in height:
 		for x: int in width:
 			var square: Rect2 = Rect2(grid.position + Vector2(x, y) * cell_size, Vector2.ONE * cell_size)
-			draw_rect(square.grow(-1.8), card.lerp(accent, 0.13 if (x + y) % 2 == 0 else 0.065))
+			_round_rect(square.grow(-inset), tile_r, card.lerp(accent, 0.115 if (x + y) % 2 == 0 else 0.06))
 
 
 func _round_rect(rect: Rect2, radius: float, color: Color, border: Color = Color.TRANSPARENT, bw: float = 0.0) -> void:
@@ -909,21 +929,17 @@ func _round_rect(rect: Rect2, radius: float, color: Color, border: Color = Color
 func _draw_floor(appear: float) -> void:
 	var b: Dictionary = RouteSim.board(level)
 	for c: Variant in b["blocks"]:
-		var r: Rect2 = cell_rect(int(c)).grow(-cell_size * (0.09 + 0.40 * (1.0 - appear)))
+		var r: Rect2 = cell_rect(int(c)).grow(-cell_size * (0.07 + 0.40 * (1.0 - appear)))
 		var accent: Color = pal["wall"]
-		var wall: Color = (pal["card"] as Color).lerp(accent, 0.28)
-		var col: Color = wall.lerp(pal["target"], float(_flash.get(int(c), 0.0)) * 0.6)
-		var rim: Color = wall.lerp(accent, 0.31)
-		_round_rect(Rect2(r.position + Vector2(0, 3), r.size), cell_size * 0.20, rim)
-		_round_rect(r, cell_size * 0.20, col)
-		# A raised wall cap keeps the stop marker on the route itself recognisable.
-		var rim_top: Rect2 = Rect2(r.position + r.size * Vector2(0.17, 0.21), r.size * Vector2(0.66, 0.14))
-		_round_rect(rim_top, cell_size * 0.07, Color(pal["card"], 0.68))
-		var seam: Color = Color(accent, 0.40)
-		var joint: Vector2 = r.position + r.size * Vector2(0.54, 0.57)
-		draw_line(r.position + r.size * Vector2(0.15, 0.57), r.position + r.size * Vector2(0.85, 0.57),
-			seam, maxf(1.3, r.size.x * 0.032), true)
-		draw_line(joint, joint + Vector2(0, r.size.y * 0.23), seam, maxf(1.3, r.size.x * 0.032), true)
+		var hit: float = float(_flash.get(int(c), 0.0))
+		var face: Color = (pal["card"] as Color).lerp(accent, 0.42).lerp(pal["target"], hit * 0.6)
+		var side: Color = (pal["card"] as Color).lerp(accent, 0.72)
+		var lift: float = maxf(3.0, cell_size * 0.09)
+		# A raised block: a darker side under a lighter top, with a soft shine.
+		_round_rect(r, cell_size * 0.20, side)
+		var top: Rect2 = Rect2(r.position, r.size - Vector2(0, lift))
+		_round_rect(top, cell_size * 0.20, face)
+		_round_rect(Rect2(top.position + top.size * Vector2(0.16, 0.14), top.size * Vector2(0.68, 0.16)), cell_size * 0.08, Color(1, 1, 1, 0.30))
 
 	for c: Variant in b["cracks"]:
 		var cc: int = int(c)
@@ -998,12 +1014,13 @@ func _draw_pieces(appear: float) -> void:
 		var rail: Vector2 = (bb - a).normalized().orthogonal() * t * 0.72
 		draw_line(a + rail, bb + rail, Color(col3, 0.52), maxf(1.5, t * 0.30), true)
 		draw_line(a - rail, bb - rail, Color(col3, 0.52), maxf(1.5, t * 0.30), true)
-	# Signs: a printed arrow.
+	# Signs: a printed arrow on a white plate. It can't be moved.
 	for c: Variant in b["signs"]:
-		var r4: Rect2 = cell_rect(int(c)).grow(-s * 0.1)
+		var r4: Rect2 = cell_rect(int(c)).grow(-s * 0.09)
 		var fl: float = float(_flash.get(int(c), 0.0))
-		_round_rect(r4, s * 0.05, Color(ink, 0.08 + 0.1 * fl), Color(ink, 0.46), 2.0)
-		_chevron(center(int(c)), int(b["signs"][c]) * 90.0, s * 0.42 * appear, Color(ink, 0.9), maxf(3.0, s * 0.065))
+		_round_rect(r4, s * 0.19, (pal["card"] as Color).lerp(ink, 0.30))
+		_round_rect(Rect2(r4.position, r4.size - Vector2(0, maxf(3.0, s * 0.07))), s * 0.19, (pal["card"] as Color).lerp(ink, 0.04 + 0.12 * fl), (pal["card"] as Color).lerp(ink, 0.30), 2.0)
+		_chevron(center(int(c)) - Vector2(0, s * 0.035), int(b["signs"][c]) * 90.0, s * 0.44 * appear, Color(ink, 0.92), maxf(3.0, s * 0.072))
 	# Spinners: an arrow inside a turning ring.
 	for c: Variant in b["spinners"]:
 		var k2: int = int(b["spinners"][c])
@@ -1022,7 +1039,7 @@ func _draw_pieces(appear: float) -> void:
 	var hp: Vector2 = center(hc)
 	var open_k: float = _home_open
 	var hr: float = s * 0.3 * appear
-	draw_circle(hp, hr * 1.12, Color(pal["special"], 0.14 + 0.16 * open_k), true, -1.0, true)
+	draw_circle(hp, hr * 1.22, (pal["card"] as Color).lerp(pal["special"], 0.20 + 0.25 * open_k), true, -1.0, true)
 	if open_k < 1.0:
 		_dashed_circle(hp, hr, Color(ink, 0.45 * (1.0 - open_k)), 3.0)
 	draw_arc(hp, hr, 0.0, TAU, 48, Color(pal["special"], 0.95 * open_k), 3.5, true)
@@ -1030,7 +1047,7 @@ func _draw_pieces(appear: float) -> void:
 	var house: PackedVector2Array = [hp + Vector2(-0.14, 0.01) * s, hp + Vector2(0, -0.13) * s,
 		hp + Vector2(0.14, 0.01) * s, hp + Vector2(0.10, 0.01) * s, hp + Vector2(0.10, 0.13) * s,
 		hp + Vector2(-0.10, 0.13) * s, hp + Vector2(-0.10, 0.01) * s, hp + Vector2(-0.14, 0.01) * s]
-	draw_polyline(house, Color(roof, 0.52 + 0.48 * open_k), maxf(1.8, s * 0.032), true)
+	draw_polyline(house, Color(roof, 0.62 + 0.38 * open_k), maxf(2.2, s * 0.042), true)
 	if open_k > 0.05:
 		draw_rect(Rect2(hp + Vector2(-0.032, 0.042) * s, Vector2(0.064, 0.08) * s), Color(roof, open_k))
 	# Dots.
@@ -1059,10 +1076,11 @@ func _draw_pieces(appear: float) -> void:
 			if next and playing:
 				draw_arc(p6, r6 + s * 0.06, 0.0, TAU, 32, Color(pal["target"], 0.5), 2.0, true)
 		else:
+			draw_circle(p6 + Vector2(0, r6 * 0.22), r6, (pal["target"] as Color).darkened(0.28), true, -1.0, true)
 			draw_circle(p6, r6, pal["target"], true, -1.0, true)
 			var diamond: PackedVector2Array = [p6 + Vector2.UP * r6 * 0.55, p6 + Vector2.RIGHT * r6 * 0.44,
 				p6 + Vector2.DOWN * r6 * 0.55, p6 + Vector2.LEFT * r6 * 0.44]
-			draw_colored_polygon(diamond, pal["top"])
+			draw_colored_polygon(diamond, Color.WHITE)
 			draw_circle(p6 + Vector2(-0.37, -0.46) * r6, r6 * 0.14, Color.WHITE, true, -1.0, true)
 	# Starts: a ring with a little pointer the way the orb sets off.
 	for st: Array in b["starts"]:
@@ -1085,10 +1103,13 @@ func _draw_arrows(appear: float) -> void:
 		var r: Rect2 = cell_rect(int(c)).grow(-s * 0.1)
 		var grow: float = s * 0.4 * (1.0 - clampf(k * 2.0, 0.0, 1.0))
 		var face: Rect2 = r.grow(-grow)
-		var color: Color = (pal["accent"] as Color).lerp(pal["ink"], 0.24 * fl)
-		_round_rect(Rect2(face.position + Vector2(1.5, 3.5), face.size), s * 0.19, Color(pal["ink"], 0.26))
-		_round_rect(face, s * 0.19, color)
-		_chevron(center(int(c)), float(arrows[c]) * 90.0, s * 0.47 * pop * appear, pal["top"], maxf(3.0, s * 0.072))
+		var color: Color = (pal["accent"] as Color).lerp(Color.WHITE, 0.30 * fl)
+		var lift: float = maxf(3.0, s * 0.085)
+		_round_rect(Rect2(face.position + Vector2(0, lift * 0.6), face.size), s * 0.21, Color(pal["shadow"], 0.20))
+		_round_rect(face, s * 0.21, pal["lip"])
+		var top: Rect2 = Rect2(face.position, face.size - Vector2(0, lift))
+		_round_rect(top, s * 0.21, color)
+		_chevron(top.get_center(), float(arrows[c]) * 90.0, s * 0.47 * pop * appear, pal["on_accent"], maxf(3.0, s * 0.078))
 
 
 ## A chevron arrow centred on p, pointing at `deg` (0 = right, 90 = down).

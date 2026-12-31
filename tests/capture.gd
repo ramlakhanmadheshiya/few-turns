@@ -16,6 +16,10 @@ func _ready() -> void:
 		out_dir = args[0]
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	AudioManager.mute_for_tests = true
+	# macOS stops drawing a window that is fully covered, which would stall the shots.
+	get_window().always_on_top = true
+	# Top-left corner, so another always-on-top window can't sit exactly over this one.
+	get_window().position = Vector2i(24, 48)
 	_backup = SaveSystem.data.duplicate(true)
 	app = (load("res://game/scenes/main.tscn") as PackedScene).instantiate()
 	if args.has("--store"):
@@ -85,6 +89,12 @@ func _roll(b: Board, seconds: float) -> void:
 func _run() -> void:
 	if OS.get_cmdline_user_args().has("--store"):
 		await _store()
+		get_tree().quit()
+		return
+	if OS.get_cmdline_user_args().has("--quick"):
+		await _quick()
+		SaveSystem.data = _backup
+		SaveSystem.save()
 		get_tree().quit()
 		return
 	SaveSystem.reset_progress()
@@ -191,3 +201,37 @@ func _store() -> void:
 	await _shot("raw_chapters")
 	SaveSystem.data = _backup
 	SaveSystem.save()
+
+
+## A handful of screens, for checking a design change quickly.
+func _quick() -> void:
+	_progress()
+	if OS.get_cmdline_user_args().has("--dark"):
+		SaveSystem.set_setting("appearance", "dark")
+		app.apply_theme()
+	await _wait(0.8)
+	app.open_home()
+	await _wait(1.6)
+	await _shot("q1_home")
+	var b: Board = await _room("ch1", 24, 1)
+	await _shot("q2_room")
+	b = await _room("ch4", 30, 0)
+	await _roll(b, 1.0)
+	await _shot("q3_rolling")
+	b = await _room("ch7", 26, 0)
+	b.go()
+	await _wait(7.0)
+	await _shot("q4_result")
+	app.open_levels("ch3")
+	await _wait(1.0)
+	await _shot("q5_levels")
+	app.open_chapters()
+	await _wait(1.4)
+	await _shot("q6_chapters")
+	app.open_settings(false)
+	await _wait(0.7)
+	await _shot("q7_settings")
+	app.close_settings()
+	app.open_shop()
+	await _wait(1.0)
+	await _shot("q8_shop")

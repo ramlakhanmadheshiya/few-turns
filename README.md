@@ -9,11 +9,11 @@ Made with Godot 4.7.2 (GDScript, Compatibility renderer, so it also runs on the 
 ## The game
 
 - **The rules.** Each room has a start (a ring with a little pointer), red dots, home (a ring that stays shut until every dot is taken) and blocks. The orb rolls straight, one cell at a time, and turns on every arrow. It must take every dot and then roll into home. Rolling into a block, off the board, or round in circles (the board repeating itself) is a miss.
-- **Arrows.** TURNS shows how many arrows the room gives. Tap a free cell to lay one (it points the way the orb would turn there); tap again to turn it a quarter, and after four turns it's taken back. Swipe on a cell to point its arrow straight away. Restart clears them all and keeps your try count.
+- **Arrows.** ARROWS shows how many arrows the room gives. Tap a free cell to lay one (it points the way the orb would turn there); tap again to turn it a quarter, and after four turns it's taken back. Swipe on a cell to point its arrow straight away. Restart clears them all and keeps your try count.
 - **The guide.** A dotted line shows where the orb rolls, up to its first turn and two cells on (two turns with the Longer guide, on by default), ending in a warning marker where it would crash.
 - **One run per try.** A miss puts the orb back at the start; the arrows and the missed path (with the reason: "Hit a block · 2 dots left") stay, so the next try can adjust.
 - **Stars:** first try ★★★, within three tries (or first try with a hint) ★★, after that ★.
-- **9 chapters × 50 rooms = 450 rooms.** Each chapter has its own palette, music and a illustrated chapter card with a live mini-room, opens with a tutorial room (a card with the live scene, then the new element spotlit and the way shown once), and mixes in earlier ideas from about level 16:
+- **9 chapters × 50 rooms = 450 rooms.** Each chapter has its own palette, music and a illustrated chapter card with a live mini-room, opens with a tutorial room (a card with the live scene, then the new element spotlit and the way shown once), and mixes in earlier ideas from the three-turn rooms on (level 18):
 
   | # | Chapter | Colours | New idea |
   |---|---|---|---|
@@ -27,8 +27,8 @@ Made with Godot 4.7.2 (GDScript, Compatibility renderer, so it also runs on the 
   | 8 | Count | periwinkle | numbered dots count only in order |
   | 9 | Pair | aqua | two orbs roll at once and share your arrows; both must get home without meeting |
 
-- **Appearance.** Light is the default across all chapters and colour themes. Choose Dark in Settings to switch the entire interface.
-- **Pacing.** Turns climb `1 + round((n-1)·4/39)`: one at level 1, five at level 40, and six for each of the ten end-of-chapter challenges. Within each turn count, rooms get harder level by level (difficulty rises strictly from level 2 to 50).
+- **Look and sound.** The whole game wears the app icon's colours: warm white paper with a faint dot grid, plum ink, white raised cards and chunky buttons with a pressable lip, and one bright colour per chapter (Path is the icon's violet). Light is the default; Dark is in Settings. The sound is a small toy on a wooden table: soft electric piano and kalimba loops, wooden ticks for arrows, a glass marble ticking and rolling on wood, and little bells for dots and stars (`docs/AUDIO.md`).
+- **Pacing.** A gentle start, then a steady climb. Path, where the game is learnt, gives one turn on levels 1–8, two on 9–20, three on 21–32, four on 33–40, five on 41–45 and six on 46–50. Every later chapter gives one turn on levels 1–6, two on 7–17, three on 18–29, four on 30–39, five on 40–44 and six on 45–50. The one-turn and early two-turn rooms are small (3×3 up to 30 cells, one or two dots, at most one block); boards and dot counts grow from there. Within each turn count, rooms get harder level by level (difficulty rises strictly from level 2 to 50).
 - **Hints** show the solving path and outline where each arrow goes (arrows that aren't part of it are taken back). 3 free hints a day; with none left, the game asks before a rewarded ad for +1 (free if no ad is available).
 - **After a clear:** Next, Watch (replays your run), Share, Again and Levels. Share renders a 1080×1350 card of the room with your run, stars and a QR code.
 - **Progress:** rooms unlock one at a time; a chapter opens after 15 clears in the one before. Level keys open any room early.
@@ -56,7 +56,7 @@ Made with Godot 4.7.2 (GDScript, Compatibility renderer, so it also runs on the 
 ## Check
 
 ```sh
-./tests/run_all.sh                                       # rules, every level, UI flow, boot smoke
+./tests/run_all.sh                                       # rules, every level, UI flow, every button pressed, boot smoke
 godot --path . res://tests/capture.tscn -- /tmp/ft_shots  # screenshots of every screen (not committed)
 .venv/bin/python -I tools/route_lab.py --check-layout    # verify minimum arrows and audit the layout
 ```
@@ -76,13 +76,16 @@ godot --path . res://tests/capture.tscn -- /tmp/ft_shots  # screenshots of every
 
 Then the solver takes over. It explores every way to lay arrows, deciding each arrow the first time an orb rolls onto a free cell (no arrow, or one of four directions), so only cells the orb actually visits are tried, and it remembers board states to cut loops. While a cheaper solution, or a different one with the same turns, exists, a block goes on a cell only that solution uses. A room is kept only if it then needs exactly the turns its level gives, has at most three solutions (most have exactly one), and its winning run really uses the chapter's idea.
 
-Picking the initial 40: candidates for each turn count are sorted by search effort (how hard the solver worked, how unique the answer, how many dots and how long the run) and spread over the upper range, so effort rises level by level; neighbours never play the same shape. The opening rooms of Signs, Bank, Spin, Shift and Count are hand-made, and verified by the solver like the rest. A final layout pass removes spare fixtures and trims unused edges when it can preserve every minimum-arrow solution.
+A chapter is made in two passes. The draft: 40 rooms on a steep curve (one turn at level 1, five at level 40) plus ten six-turn rooms, where candidates for each turn count are sorted by search effort (how hard the solver worked, how unique the answer, how many dots and how long the run) and spread over the upper range. The opening rooms of Signs, Bank, Spin, Shift and Count are hand-made, and verified by the solver like the rest. A layout pass removes spare fixtures and trims unused edges when it can preserve every minimum-arrow solution (it never trims a board narrower than three cells).
+
+The pacing pass (`--repace`) then lays the chapter out on the curve players get (`TURN_BANDS`, see Pacing above). It keeps level 1 exactly as it is, keeps the stored rooms that fit, and generates the extra one-, two- and three-turn rooms the gentle curve needs, each solved, laid out and audited like the rest. Every level has limits on board size, dots and blocks that loosen as the level number rises (`slot_limits`), one- and two-turn rooms hold only their own chapter's idea, and easy rooms may keep up to three answers. Each turn count is then ordered by rising effort, the surplus four- and six-turn rooms are dropped (the six-turn rooms keep a spread that ends on the hardest), and the levels are renumbered. No two rooms share a layout, and no two winning routes are the same or within a cell of each other, across the whole game; the one exception is one-arrow rooms, whose route can only be an L, so theirs differ inside their chapter. Running it again changes nothing.
 
 ```sh
+.venv/bin/python tools/route_lab.py --repace  # lay the stored rooms out on the pacing curve (seconds)
+.venv/bin/python tools/route_lab.py --table   # every level's turns, board, dots, answers and effort
 .venv/bin/python tools/route_lab.py --curate  # remove redundant fixtures from the existing campaign
-.venv/bin/python tools/route_lab.py --extend  # rebuild the last ten rooms per chapter
-.venv/bin/python tools/route_lab.py           # regenerate all rooms (slower)
-.venv/bin/python tools/route_lab.py ch3    # one chapter
+.venv/bin/python tools/route_lab.py           # draft all rooms again (slower); follow with --repace
+.venv/bin/python tools/route_lab.py ch3       # draft one chapter again; follow with --repace
 ```
 
 `tests/levels_test.gd` replays every stored solution through the playable Godot board and checks that its finish and tick count match the generator, so the two implementations can't drift apart.

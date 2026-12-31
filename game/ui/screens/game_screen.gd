@@ -8,7 +8,7 @@ const TIPS: Dictionary = {
 	"ch1_02": "Tap a cell for an arrow, tap again to turn it",
 	"ch1_03": "You can also swipe on a cell to point its arrow",
 	"ch1_04": "One run per try  ·  get home first try for ★★★",
-	"ch1_06": "Home opens once every dot is taken",
+	"ch1_05": "Home opens once every dot is taken",
 }
 ## Shown the first time a chapter's room uses an idea from an earlier chapter.
 const NEW_THINGS: Dictionary = {
@@ -63,11 +63,10 @@ func _ready() -> void:
 	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	col.add_theme_constant_override("separation", 14)
 	add_child(col)
-	var options: Button = UIKit.action_button("", "settings", pal, "outline", 68)
+	var options: Button = UIKit.icon_button("settings", pal, 72.0)
 	options.name = "SettingsButton"
 	options.tooltip_text = "Settings"
-	options.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	options.custom_minimum_size.x = 70
+	options.custom_minimum_size.x = 72
 	options.pressed.connect(func() -> void: app.open_settings(true))
 	col.add_child(make_header("%s · %02d" % [pal["name"], index + 1], _open_rooms, options, "Rooms"))
 
@@ -75,7 +74,7 @@ func _ready() -> void:
 	_hud = _Hud.new()
 	_hud.name = "Hud"
 	_hud.pal = pal
-	_hud.custom_minimum_size.y = 98
+	_hud.custom_minimum_size.y = 96
 	col.add_child(_hud)
 
 	_toast = UIKit.label("", 24, pal["ink"], 600)
@@ -419,8 +418,13 @@ func _open_sheet() -> VBoxContainer:
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(root)
 	var shade: ColorRect = ColorRect.new()
-	shade.color = Color(pal["bottom"], 0.6)
+	shade.color = Color(pal["ink"], 0.34)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# The screen sits inside the safe-area margins; the shade covers the whole window.
+	for side: Side in [SIDE_LEFT, SIDE_TOP]:
+		shade.set_offset(side, -2000.0)
+	for side: Side in [SIDE_RIGHT, SIDE_BOTTOM]:
+		shade.set_offset(side, 2000.0)
 	root.add_child(shade)
 	var panel: PanelContainer = PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", UIKit.card_style(pal))
@@ -548,7 +552,6 @@ class _Stars:
 
 	func _draw() -> void:
 		var tex: Texture2D = UIKit.icon("star-filled")
-		var outline: Texture2D = UIKit.icon("star")
 		for i: int in 3:
 			var s: float = (78.0 if i == 1 else 64.0) * _shown[i]
 			if s <= 1.0:
@@ -556,9 +559,10 @@ class _Stars:
 			var c: Vector2 = Vector2(size.x * 0.5 + (float(i) - 1.0) * 104.0, size.y * 0.5 - (8.0 if i == 1 else 0.0))
 			var r: Rect2 = Rect2(c - Vector2(s, s) * 0.5, Vector2(s, s))
 			if i < _earned:
-				draw_texture_rect(tex, r, false, Color("#FFC53D"))
+				draw_texture_rect(tex, Rect2(r.position + Vector2(0, 5), r.size), false, Color("#E08A00"))
+				draw_texture_rect(tex, r, false, pal["gold"])
 			else:
-				draw_texture_rect(outline, r, false, Color(pal["ink"], 0.25))
+				draw_texture_rect(tex, r, false, Color(pal["ink"], 0.10))
 
 
 ## TRY, TURNS and STARS over the room. TURNS are the arrows still to lay; the stars
@@ -590,41 +594,45 @@ class _Hud:
 			queue_redraw()
 
 	func _draw() -> void:
-		var f: Font = UIKit.font(600)
-		var fv: FontVariation = (f as FontVariation).duplicate()
-		fv.spacing_glyph = 3
-		var mid: float = size.x * 0.5
-		var gap: float = minf(200.0, size.x * 0.3)
-		var cols: Array = [mid - gap, mid, mid + gap]
-		var caps: Array = ["TRY", "ARROWS LEFT", "STARS"]
-		var surface: StyleBoxFlat = StyleBoxFlat.new()
-		surface.bg_color = pal["card"]
-		surface.set_corner_radius_all(23)
-		surface.border_color = Color(pal["accent"], 0.32)
-		surface.set_border_width_all(2)
-		draw_style_box(surface, Rect2(Vector2.ZERO, size))
-		var divider: Color = Color(pal["accent"], 0.30)
-		for x: float in [mid - gap * 0.5, mid + gap * 0.5]:
-			draw_line(Vector2(x, 20), Vector2(x, size.y - 20.0), divider, 2.0, true)
+		var caps_font: FontVariation = (UIKit.font(700) as FontVariation).duplicate()
+		caps_font.spacing_glyph = 2
+		var gap: float = 12.0
+		var side: float = floorf((size.x - gap * 2.0) * 0.27)
+		var boxes: Array = [Rect2(0, 0, side, size.y), Rect2(side + gap, 0, size.x - (side + gap) * 2.0, size.y), Rect2(size.x - side, 0, side, size.y)]
+		var caps: Array = ["TRY", "ARROWS", "STARS"]
 		for i: int in 3:
-			var w: float = fv.get_string_size(caps[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
-			draw_string(fv, Vector2(cols[i] - w * 0.5, 24), caps[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, pal["muted"])
+			var box: Rect2 = boxes[i]
+			draw_style_box(UIKit.panel_style(pal, "raised", 24), box)
+			var w: float = caps_font.get_string_size(caps[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+			draw_string(caps_font, Vector2(box.get_center().x - w * 0.5, 27), caps[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, pal["muted"])
+		var mid_y: float = 60.0
 		var num: String = str(attempt)
-		var nf: Font = UIKit.font(750)
-		var nw: float = nf.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, 46).x
-		draw_string(nf, Vector2(cols[0] - nw * 0.5, 74), num, HORIZONTAL_ALIGNMENT_LEFT, -1, 46, pal["ink"])
-		# One small arrow per turn: solid while it's still yours to lay.
-		var step: float = 30.0
+		var nf: Font = UIKit.font(800)
+		var nw: float = nf.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x
+		draw_string(nf, Vector2((boxes[0] as Rect2).get_center().x - nw * 0.5, mid_y + 14.0), num, HORIZONTAL_ALIGNMENT_LEFT, -1, 40, pal["ink"])
+		# One little arrow tile per turn: bright while it's still yours to lay.
+		var room: float = (boxes[1] as Rect2).size.x - 36.0
+		var tile: float = minf(40.0, room / float(maxi(1, total)) - 6.0)
+		var step: float = tile + 6.0
 		for k: int in total:
-			var c: Vector2 = Vector2(cols[1] + (float(k) - float(total - 1) * 0.5) * step, 58)
-			var col: Color = pal["accent"] if k < left else Color(pal["ink"], 0.2)
-			draw_line(c + Vector2(-9, 0), c + Vector2(9, 0), col, 4.0, true)
-			draw_polyline(PackedVector2Array([c + Vector2(2, -7), c + Vector2(9, 0), c + Vector2(2, 7)]), col, 4.0, true)
+			var c: Vector2 = Vector2((boxes[1] as Rect2).get_center().x + (float(k) - float(total - 1) * 0.5) * step, mid_y)
+			var have: bool = k < left
+			var sb: StyleBoxFlat = StyleBoxFlat.new()
+			sb.set_corner_radius_all(int(tile * 0.30))
+			sb.bg_color = pal["accent"] if have else pal["soft"]
+			sb.border_color = pal["lip"] if have else pal["line"]
+			sb.border_width_bottom = 4 if have else 0
+			draw_style_box(sb, Rect2(c - Vector2(tile, tile) * 0.5, Vector2(tile, tile)))
+			var col: Color = pal["on_accent"] if have else Color(pal["ink"], 0.22)
+			var a: float = tile * 0.22
+			var o: Vector2 = c + Vector2(0, -2.0 if have else 0.0)
+			draw_line(o + Vector2(-a, 0), o + Vector2(a, 0), col, 3.5, true)
+			draw_polyline(PackedVector2Array([o + Vector2(a * 0.15, -a * 0.85), o + Vector2(a, 0), o + Vector2(a * 0.15, a * 0.85)]), col, 3.5, true)
 		for k: int in 3:
 			var s: float = 34.0 * (1.0 + (0.35 * _bump if k == stars else 0.0))
-			var c2: Vector2 = Vector2(cols[2] + (float(k) - 1.0) * 40.0, 58)
+			var c2: Vector2 = Vector2((boxes[2] as Rect2).get_center().x + (float(k) - 1.0) * 37.0, mid_y)
 			var r: Rect2 = Rect2(c2 - Vector2(s, s) * 0.5, Vector2(s, s))
 			if k < stars:
-				draw_texture_rect(UIKit.icon("star-filled"), r, false, Color("#FFC53D"))
+				draw_texture_rect(UIKit.icon("star-filled"), r, false, pal["gold"])
 			else:
-				draw_texture_rect(UIKit.icon("star"), r, false, Color(pal["ink"], 0.22 + 0.5 * (_bump if k == stars else 0.0)))
+				draw_texture_rect(UIKit.icon("star-filled"), r, false, Color(pal["ink"], 0.12 + 0.5 * (_bump if k == stars else 0.0)))

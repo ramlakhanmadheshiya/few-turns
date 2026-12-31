@@ -38,9 +38,17 @@ func set_palette(pal: Dictionary, animate: bool = true) -> void:
 
 func _draw() -> void:
 	var corners: PackedVector2Array = [Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]
-	draw_polygon(corners, PackedColorArray([_top, _top, _top.lerp(_bottom, 0.63), _bottom]))
-	var wash: Color = Color(_accent, 0.045)
-	draw_circle(Vector2(size.x * 0.97, size.y * 0.19), size.x * 0.34, wash, true, -1.0, true)
-	draw_circle(Vector2(size.x * 0.05, size.y * 0.77), size.x * 0.40, wash, true, -1.0, true)
-	for point: Vector2 in [Vector2(0.10, 0.26), Vector2(0.88, 0.44), Vector2(0.14, 0.94), Vector2(0.90, 0.90)]:
-		draw_circle(point * size, 5.0, Color(_accent, 0.16), true, -1.0, true)
+	draw_polygon(corners, PackedColorArray([_top, _top.lerp(_bottom, 0.25), _bottom, _top.lerp(_bottom, 0.8)]))
+	# Two big soft shapes, like the pastel wash behind the app icon.
+	draw_circle(Vector2(size.x * 1.02, size.y * 0.12), size.x * 0.42, Color(_accent, 0.055), true, -1.0, true)
+	draw_circle(Vector2(size.x * -0.06, size.y * 0.80), size.x * 0.46, Color(_accent, 0.05), true, -1.0, true)
+	# The icon's dot grid, very faint, so every screen sits on the same floor.
+	var step: float = 72.0
+	var dot: Color = Color(_accent, 0.085)
+	var y: float = step * 0.5
+	while y < size.y:
+		var x: float = fmod(size.x * 0.5, step)
+		while x < size.x:
+			draw_circle(Vector2(x, y), 3.5, dot, true, -1.0, true)
+			x += step
+		y += step

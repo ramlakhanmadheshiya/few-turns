@@ -22,7 +22,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	add_to_group("modal")
 	var shade: ColorRect = ColorRect.new()
-	shade.color = Color(pal["bottom"], 0.6)
+	shade.color = Color(pal["ink"], 0.34)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed:

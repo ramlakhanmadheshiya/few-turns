@@ -33,7 +33,7 @@ Each chapter adds one new idea and opens with a short tutorial room:
 • Pair: two orbs that share your arrows
 
 450 ROOMS, A STEADY CLIMB
-Every chapter has 50 rooms. Start with one arrow, build to five, and finish with ten six-arrow challenges.
+Every chapter has 50 rooms. The first ones need a single arrow and take a moment; each room after asks a little more, up to the six-arrow rooms that close every chapter.
 
 CALM BY DESIGN
 • Just one short ad every 10 levels, and none mid-level

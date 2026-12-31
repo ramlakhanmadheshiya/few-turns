@@ -106,7 +106,7 @@ func _run() -> void:
 	var dock: Control = _find("RoomActions")
 	for name: String in ["Hint", "Restart", "Go"]:
 		var action: Button = _find(name)
-		_check(action.icon != null and action.size.y >= 90 and dock.get_global_rect().encloses(action.get_global_rect()),
+		_check(action.has_meta("symbol") and action.size.y >= 90 and dock.get_global_rect().encloses(action.get_global_rect()),
 			"%s has a visible, large control within the dock" % action.text)
 
 	# A miss puts the orb back at the start and says why.

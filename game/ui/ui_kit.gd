@@ -40,24 +40,46 @@ static func label(text: String, size: int, color: Color, weight: int = 400, alig
 
 
 static func heading(text: String, size: int, color: Color, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT) -> Label:
-	return label(text, size, color, 850, align)
+	return label(text, size, color, 800, align)
 
 
 ## The floating card used by every overlay (settings, shop, results...).
 static func card_style(pal: Dictionary) -> StyleBoxFlat:
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
 	sb.bg_color = pal["card"]
-	sb.set_corner_radius_all(34)
-	sb.border_color = Color(pal["accent"], 0.16)
+	sb.set_corner_radius_all(38)
+	sb.border_color = pal["line"]
 	sb.set_border_width_all(2)
+	sb.border_width_bottom = 8
+	sb.corner_detail = 14
+	sb.content_margin_left = 38
+	sb.content_margin_right = 38
+	sb.content_margin_top = 34
+	sb.content_margin_bottom = 40
+	sb.shadow_color = pal["shadow"]
+	sb.shadow_size = 30
+	sb.shadow_offset = Vector2(0.0, 14.0)
+	return sb
+
+
+## A flat rounded panel: a white card with a hairline, or a pale tinted well.
+static func panel_style(pal: Dictionary, kind: String = "card", radius: int = 26) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.set_corner_radius_all(radius)
 	sb.corner_detail = 12
-	sb.content_margin_left = 40
-	sb.content_margin_right = 40
-	sb.content_margin_top = 36
-	sb.content_margin_bottom = 36
-	sb.shadow_color = Color("#261B65", 0.22)
-	sb.shadow_size = 24
-	sb.shadow_offset = Vector2(0.0, 10.0)
+	sb.anti_aliasing = true
+	match kind:
+		"well":
+			sb.bg_color = pal["soft"]
+		"raised":
+			sb.bg_color = pal["card"]
+			sb.border_color = pal["line"]
+			sb.set_border_width_all(2)
+			sb.border_width_bottom = 6
+		_:
+			sb.bg_color = pal["card"]
+			sb.border_color = pal["line"]
+			sb.set_border_width_all(2)
 	return sb
 
 
@@ -84,7 +106,7 @@ static func icon_rect(name: String, size: float, color: Color) -> TextureRect:
 static func _box(fill: Color, radius: int, border: Color = Color.TRANSPARENT, border_w: int = 0) -> StyleBoxFlat:
 	var s: StyleBoxFlat = StyleBoxFlat.new()
 	s.bg_color = fill
-	s.set_corner_radius_all(mini(25, radius))
+	s.set_corner_radius_all(mini(26, radius))
 	s.corner_detail = 12
 	s.anti_aliasing = true
 	if border_w > 0:
@@ -97,94 +119,126 @@ static func _box(fill: Color, radius: int, border: Color = Color.TRANSPARENT, bo
 	return s
 
 
-## A rounded "pill" button. style: "primary" (solid ink), "ghost" (outline) or "soft".
+## A raised face: `edge` is the hairline round it (0 for none) and `lip` the
+## thicker band under it that makes the button look pressable.
+static func _raised(fill: Color, rim: Color, radius: int, lip: int, edge: int = 0) -> StyleBoxFlat:
+	var s: StyleBoxFlat = _box(fill, radius)
+	s.border_color = rim
+	s.set_border_width_all(edge)
+	s.border_width_bottom = lip
+	s.content_margin_bottom = 10 + lip
+	return s
+
+
+## Gives a button its five looks. A pressed button sinks: the lip shrinks and the
+## label moves down with the face.
+static func _dress(b: Button, fill: Color, rim: Color, text_c: Color, radius: int, lip: int, edge: int, pal: Dictionary, pad: float = 28.0) -> void:
+	var mix: Color = pal["ink"] if fill.get_luminance() > 0.6 else Color.WHITE
+	var looks: Dictionary = {
+		"normal": _raised(fill, rim, radius, lip, edge),
+		"hover": _raised(fill.lerp(mix, 0.06), rim, radius, lip, edge),
+		"pressed": _raised(fill.lerp(pal["ink"], 0.07), rim, radius, maxi(edge, 2) if lip > 0 else edge, edge),
+		"disabled": _raised((pal["card"] as Color).lerp(pal["ink"], 0.07), (pal["card"] as Color).lerp(pal["ink"], 0.16), radius, lip, edge),
+	}
+	if lip > 0:
+		var down: StyleBoxFlat = looks["pressed"]
+		down.content_margin_top = 10 + lip - 2
+		down.content_margin_bottom = 12
+	looks["hover_pressed"] = looks["pressed"]
+	for state: String in looks:
+		var sb: StyleBoxFlat = looks[state]
+		sb.content_margin_left = pad
+		sb.content_margin_right = pad
+		b.add_theme_stylebox_override(state, sb)
+	var focus: StyleBoxFlat = _box(Color.TRANSPARENT, radius + 5, pal["accent"], 3)
+	focus.set_expand_margin_all(6)
+	b.add_theme_stylebox_override("focus", focus)
+	for key: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color",
+			"icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
+		b.add_theme_color_override(key, text_c)
+	b.add_theme_color_override("font_disabled_color", Color(pal["ink"], 0.38))
+	b.add_theme_color_override("icon_disabled_color", Color(pal["ink"], 0.38))
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+
+## A chunky rounded button. style: "primary" (the chapter colour), "ghost" (a white
+## key), "soft" (a pale tinted key) or "text" (no face at all).
 static func pill(text: String, pal: Dictionary, style: String = "primary", min_size: Vector2 = Vector2(280, 84), font_size: int = 30) -> Button:
 	var b: Button = Button.new()
 	b.text = text
 	b.custom_minimum_size = min_size
 	b.focus_mode = Control.FOCUS_ALL
-	b.add_theme_font_override("font", font(600))
+	b.add_theme_font_override("font", font(700))
 	b.add_theme_font_size_override("font_size", font_size)
-	var ink: Color = pal["ink"]
-	var bg: Color = pal["top"]
-	var fill: Color
-	var text_c: Color
-	var border: Color = Color.TRANSPARENT
-	var bw: int = 0
+	var radius: int = int(clampf(min_size.y * 0.34, 16.0, 26.0))
+	var lip: int = 7 if min_size.y >= 80.0 else 5
 	match style:
 		"primary", "accent":
-			fill = pal["accent"]
-			text_c = bg
+			_dress(b, pal["accent"], pal["lip"], pal["on_accent"], radius, lip, 0, pal)
 		"soft":
-			fill = Color(pal["bottom"], 0.76)
-			border = Color(pal["accent"], 0.15)
-			bw = 2
-			text_c = ink
+			_dress(b, pal["soft"], pal["line"], pal["ink"], radius, lip - 1, 0, pal)
 		"text":
-			fill = Color(ink, 0.0)
-			text_c = Color(ink, 0.6)
+			_dress(b, Color(pal["ink"], 0.0), Color.TRANSPARENT, Color(pal["ink"], 0.62), radius, 0, 0, pal)
+			b.add_theme_stylebox_override("hover", _box(Color(pal["ink"], 0.05), radius))
+			b.add_theme_stylebox_override("pressed", _box(Color(pal["ink"], 0.10), radius))
 		_:
-			fill = pal["card"]
-			text_c = ink
-			border = Color(pal["accent"], 0.28)
-			bw = 3
-	var radius: int = int(min_size.y * 0.5)
-	b.add_theme_stylebox_override("normal", _box(fill, radius, border, bw))
-	b.add_theme_stylebox_override("hover", _box(fill.lerp(bg, 0.08) if style in ["primary", "accent", "soft"] else Color(ink, 0.06), radius, border, bw))
-	b.add_theme_stylebox_override("pressed", _box(fill.lerp(bg, 0.16) if style in ["primary", "accent", "soft"] else Color(ink, 0.11), radius, border, bw))
-	var focus: StyleBoxFlat = _box(Color.TRANSPARENT, radius, Color(pal["accent"], 0.9), 3)
-	focus.expand_margin_left = 6
-	focus.expand_margin_right = 6
-	focus.expand_margin_top = 6
-	focus.expand_margin_bottom = 6
-	b.add_theme_stylebox_override("focus", focus)
-	b.add_theme_stylebox_override("disabled", _box(Color(ink, 0.06), radius))
-	for key: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
-		b.add_theme_color_override(key, text_c)
-	b.add_theme_color_override("font_disabled_color", Color(ink, 0.35))
+			_dress(b, pal["card"], pal["line"], pal["ink"], radius, lip - 1, 2, pal)
 	add_press_feel(b)
 	return b
 
 
-## A labelled control for the home, appearance selector, and room actions.
+## A labelled control with an icon, for the home, the room and the settings.
+## kind: "solid", "tinted" or "outline". The icon sits right beside the label and
+## the pair is centred together (a plain Button pins its icon to the left edge).
 static func action_button(text: String, symbol: String, pal: Dictionary, kind: String, height: int, font_size: int = 25) -> Button:
-	var b: Button = pill(text, pal, "primary" if kind == "solid" else "ghost", Vector2(0, height), font_size)
-	var accent: Color = pal["accent"]
-	var ink: Color = pal["ink"]
-	var surface: Color = pal["card"]
-	var fill: Color = accent if kind == "solid" else surface
-	if kind == "tinted":
-		fill = surface.lerp(accent, 0.16 if pal["dark"] else 0.12)
-	var edge: Color = accent if kind == "solid" else surface.lerp(accent, 0.35)
-	var foreground: Color = Color("#19231F") if pal["dark"] else Color.WHITE
-	if kind != "solid":
-		foreground = ink
-	b.icon = icon(symbol)
+	var b: Button = Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(0, height)
+	b.focus_mode = Control.FOCUS_ALL
+	b.add_theme_font_override("font", font(700))
+	b.add_theme_font_size_override("font_size", font_size)
 	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.add_theme_constant_override("icon_max_width", 29)
-	b.add_theme_constant_override("h_separation", 10)
-	for state: String in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
-		var colour: Color = fill
-		match state:
-			"hover": colour = fill.lerp(ink, 0.07)
-			"pressed", "hover_pressed": colour = fill.lerp(ink, 0.13)
-			"focus": colour = Color.TRANSPARENT
-			"disabled": colour = surface.lerp(accent, 0.12)
-		var box: StyleBoxFlat = _box(colour, 20, accent if state == "focus" else edge, 3 if state == "focus" else 2)
-		box.content_margin_left = 15
-		box.content_margin_right = 15
-		if state == "focus":
-			box.set_expand_margin_all(4)
-		b.add_theme_stylebox_override(state, box)
-		var text_colour: Color = ink if state == "disabled" else foreground
-		b.add_theme_color_override("font_color" if state == "normal" else "font_" + state + "_color", text_colour)
-		b.add_theme_color_override("icon_" + state + "_color", text_colour)
+	var radius: int = int(clampf(height * 0.34, 16.0, 26.0))
+	var lip: int = 7 if height >= 80 else 5
+	var glyph: Color = pal["accent"]
+	match kind:
+		"solid":
+			_dress(b, pal["accent"], pal["lip"], pal["on_accent"], radius, lip, 0, pal, 16.0)
+			glyph = pal["on_accent"]
+		"tinted":
+			_dress(b, pal["soft"], pal["line"], pal["ink"], radius, lip - 1, 0, pal, 16.0)
+		_:
+			_dress(b, pal["card"], pal["line"], pal["ink"], radius, lip - 1, 2, pal, 16.0)
+	var icon_px: float = clampf(font_size * 1.12, 24.0, 38.0)
+	var gap: float = 10.0
+	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var sb: StyleBoxFlat = (b.get_theme_stylebox(state) as StyleBoxFlat).duplicate()
+		sb.content_margin_left = 16.0 + icon_px + gap
+		b.add_theme_stylebox_override(state, sb)
+	var tex: Texture2D = icon(symbol)
+	b.set_meta("symbol", symbol)
+	var muted: Color = Color(pal["ink"], 0.38)
+	b.draw.connect(func() -> void:
+		var f: Font = b.get_theme_font("font")
+		var text_w: float = f.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x if not b.text.is_empty() else 0.0
+		var sb: StyleBox = b.get_theme_stylebox("pressed" if b.get_draw_mode() in [BaseButton.DRAW_PRESSED, BaseButton.DRAW_HOVER_PRESSED] else "normal")
+		var left: float = sb.get_margin(SIDE_LEFT)
+		var top: float = sb.get_margin(SIDE_TOP)
+		var bottom: float = sb.get_margin(SIDE_BOTTOM)
+		var mid_x: float = (left + b.size.x - sb.get_margin(SIDE_RIGHT)) * 0.5
+		var mid_y: float = (top + b.size.y - bottom) * 0.5
+		var x: float = mid_x - text_w * 0.5 - gap - icon_px
+		if b.text.is_empty():
+			x = (b.size.x - icon_px) * 0.5
+		b.draw_texture_rect(tex, Rect2(Vector2(x, mid_y - icon_px * 0.5), Vector2(icon_px, icon_px)), false, muted if b.disabled else glyph)
+	)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	add_press_feel(b)
 	return b
 
 
-## A round icon button with an optional soft backing circle.
+## A square-ish icon key. `backed` gives it a white raised face; otherwise it is
+## just the glyph with a soft touch highlight.
 static func icon_button(icon_name: String, pal: Dictionary, diameter: float = 72.0, backed: bool = true) -> Button:
 	var b: Button = Button.new()
 	b.icon = icon(icon_name)
@@ -195,36 +249,20 @@ static func icon_button(icon_name: String, pal: Dictionary, diameter: float = 72
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	b.focus_mode = Control.FOCUS_ALL
-	var ink: Color = pal["ink"]
-	var fill: Color = Color(pal["bottom"], 0.62) if backed else Color.TRANSPARENT
-	var r: int = int(diameter)
-	var normal: StyleBoxFlat = _box(fill, r)
-	var pad: float = diameter * 0.27
-	for s: StyleBoxFlat in [normal]:
-		s.content_margin_left = pad
-		s.content_margin_right = pad
-		s.content_margin_top = pad
-		s.content_margin_bottom = pad
-	var hover: StyleBoxFlat = normal.duplicate()
-	hover.bg_color = fill.lerp(pal["accent"], 0.19) if backed else Color(pal["accent"], 0.15)
-	var pressed: StyleBoxFlat = normal.duplicate()
-	pressed.bg_color = fill.lerp(pal["accent"], 0.28) if backed else Color(pal["accent"], 0.26)
-	var focus: StyleBoxFlat = normal.duplicate()
-	focus.bg_color = Color.TRANSPARENT
-	focus.border_color = Color(pal["accent"], 0.9)
-	focus.set_border_width_all(3)
-	b.add_theme_stylebox_override("normal", normal)
-	b.add_theme_stylebox_override("hover", hover)
-	b.add_theme_stylebox_override("pressed", pressed)
-	b.add_theme_stylebox_override("focus", focus)
-	b.add_theme_stylebox_override("disabled", normal)
-	for key: String in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
-		b.add_theme_color_override(key, ink)
-	b.add_theme_color_override("icon_disabled_color", Color(ink, 0.3))
-	b.add_theme_font_override("font", font(600))
+	b.add_theme_font_override("font", font(700))
 	b.add_theme_font_size_override("font_size", 22)
-	for key: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		b.add_theme_color_override(key, ink)
+	var radius: int = int(diameter * 0.32)
+	var pad: float = diameter * 0.25
+	if backed:
+		_dress(b, pal["card"], pal["line"], pal["ink"], radius, 5, 2, pal, pad)
+	else:
+		_dress(b, Color(pal["ink"], 0.0), Color.TRANSPARENT, pal["ink"], radius, 0, 0, pal, pad)
+		b.add_theme_stylebox_override("hover", _box(Color(pal["accent"], 0.12), radius))
+		b.add_theme_stylebox_override("pressed", _box(Color(pal["accent"], 0.22), radius))
+	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var sb: StyleBoxFlat = b.get_theme_stylebox(state) as StyleBoxFlat
+		sb.content_margin_top = pad - (2.0 if backed and state != "pressed" and state != "hover_pressed" else 0.0)
+		sb.content_margin_bottom = pad + (3.0 if backed and state != "pressed" and state != "hover_pressed" else 0.0)
 	add_press_feel(b)
 	return b
 
@@ -236,7 +274,7 @@ static func add_press_feel(c: Control) -> void:
 		var b: BaseButton = c
 		b.button_down.connect(func() -> void:
 			var tw: Tween = b.create_tween()
-			tw.tween_property(b, "scale", Vector2(0.93, 0.93), 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_property(b, "scale", Vector2(0.96, 0.96), 0.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 			Haptics.tap(6)
 		)
 		b.button_up.connect(func() -> void:
@@ -300,9 +338,12 @@ static func toggle_row(text: String, value: bool, pal: Dictionary, on_change: Ca
 ## A volume control with a full-width track and an exact value.
 static func slider_row(text: String, symbol: String, value: float, pal: Dictionary, on_change: Callable) -> PanelContainer:
 	var card: PanelContainer = PanelContainer.new()
-	var surface: Color = (pal["card"] as Color).lerp(pal["accent"], 0.07)
-	var border: Color = (pal["card"] as Color).lerp(pal["accent"], 0.24)
-	card.add_theme_stylebox_override("panel", _box(surface, 20, border, 2))
+	var well: StyleBoxFlat = _box(pal["soft"], 22)
+	well.content_margin_left = 22
+	well.content_margin_right = 22
+	well.content_margin_top = 14
+	well.content_margin_bottom = 12
+	card.add_theme_stylebox_override("panel", well)
 	var body: VBoxContainer = VBoxContainer.new()
 	body.add_theme_constant_override("separation", 8)
 	card.add_child(body)

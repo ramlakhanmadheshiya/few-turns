@@ -41,10 +41,10 @@ You study the room, see the route, spend your few turns exactly where they matte
 The rules live in `game/core/route_sim.gd` and, identically, in `tools/route_lab.py`.
 
 ## Progression
-- 9 chapters × 50 rooms, gentlest idea first: Path, Signs, Bank, Gate, Spin, Shift, Crumble, Count, Pair. Each introduces one idea, then mixes in earlier ones from about level 16.
+- 9 chapters × 50 rooms, gentlest idea first: Path, Signs, Bank, Gate, Spin, Shift, Crumble, Count, Pair. Each introduces one idea, then mixes in earlier ones from its three-turn rooms on (level 18).
 - **A learning journey:** level 1 is a tutorial room for the new idea (a card with a live mini-room, then the element spotlit in the room and the way shown once). Every room's winning run really uses the chapter's idea. The first time a chapter brings back an older idea, a short tip says so.
-- **Turns climb:** `1 + round((n-1)·4/39)`, from one at level 1 to five at level 40. Rooms 41–50 need six arrows. The board shows how many arrows are left to place.
-- **Fairness:** a solver proves each room can be done with exactly its turns and not with fewer; most rooms have exactly one solution, none more than three. Difficulty (the solver's effort) rises strictly from level 2 to 50, and neighbours never play the same shape.
+- **Turns climb, gently:** Path gives one turn on levels 1–8, two on 9–20, three on 21–32, four on 33–40, five on 41–45 and six on 46–50. Every later chapter: one on 1–6, two on 7–17, three on 18–29, four on 30–39, five on 40–44, six on 45–50. The opening rooms are small (one or two dots, hardly a block) and may have more than one answer; boards and dot counts grow with the level. The board shows how many arrows are left to place.
+- **Fairness:** a solver proves each room can be done with exactly its turns and not with fewer; most rooms have exactly one solution, none more than three. Difficulty (the solver's effort) rises strictly from level 2 to 50, and no two rooms play the same route (one-arrow rooms, which can only be an L, differ inside their chapter).
 - **Unlocks:** rooms one at a time; a chapter after 15 clears in the previous one.
 
 ## Feel

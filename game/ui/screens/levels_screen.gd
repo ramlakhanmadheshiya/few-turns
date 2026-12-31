@@ -34,18 +34,28 @@ func _ready() -> void:
 	if selected < 0 or selected >= total:
 		var next: Dictionary = Levels.continue_target()
 		selected = int(next["index"]) if str(next["chapter"]) == chapter_id else -1
+	# Rooms are grouped by how many arrows they give, which is also how hard they are.
+	var names: Dictionary = {1: "Warm-up", 2: "Easy", 3: "Medium", 4: "Tricky", 5: "Hard", 6: "Expert"}
 	var first: int = 0
-	for tier: Array in [[15, "Easy"], [30, "Medium"], [40, "Hard"], [total, "Six-turn challenges"]]:
-		var last: int = mini(int(tier[0]), total)
-		if first >= last:
-			continue
-		var title: Label = UIKit.heading(str(tier[1]), 33, pal["ink"])
-		list.add_child(title)
+	while first < total:
+		var turns: int = int(Levels.level(chapter_id, first).get("turns", 1))
+		var last: int = first
+		while last < total and int(Levels.level(chapter_id, last).get("turns", 1)) == turns:
+			last += 1
+		var head: HBoxContainer = HBoxContainer.new()
+		head.add_theme_constant_override("separation", 12)
+		list.add_child(head)
+		var title: Label = UIKit.heading(str(names.get(turns, "Expert")), 31, pal["ink"])
+		head.add_child(title)
+		var note: Label = UIKit.label("%d %s" % [turns, "arrow" if turns == 1 else "arrows"], 19, pal["muted"], 650, HORIZONTAL_ALIGNMENT_LEFT)
+		note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		note.size_flags_vertical = Control.SIZE_SHRINK_END
+		head.add_child(note)
 		var grid: GridContainer = GridContainer.new()
 		grid.name = "Grid" if first == 0 else "Grid_%d" % first
 		grid.columns = 5
-		grid.add_theme_constant_override("h_separation", 9)
-		grid.add_theme_constant_override("v_separation", 8)
+		grid.add_theme_constant_override("h_separation", 10)
+		grid.add_theme_constant_override("v_separation", 10)
 		list.add_child(grid)
 		for i: int in range(first, last):
 			var lv: Dictionary = Levels.level(chapter_id, i)
@@ -107,10 +117,7 @@ func _refresh_keys() -> void:
 func _hero() -> Control:
 	var card: PanelContainer = PanelContainer.new()
 	card.name = "Hero"
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = Color(pal["bottom"], 0.55)
-	sb.set_corner_radius_all(24)
-	sb.corner_detail = 10
+	var sb: StyleBoxFlat = UIKit.panel_style(pal, "raised", 30)
 	sb.content_margin_left = 30
 	sb.content_margin_right = 22
 	sb.content_margin_top = 22
@@ -128,7 +135,7 @@ func _hero() -> Control:
 	text.add_theme_constant_override("separation", 0)
 	top.add_child(text)
 	text.add_child(UIKit.caption("Chapter %d" % (Levels.chapter_index(chapter_id) + 1), {"muted": pal["accent"]}, 17))
-	text.add_child(UIKit.label(str(pal["tagline"]), 30, pal["ink"], 500, HORIZONTAL_ALIGNMENT_LEFT))
+	text.add_child(UIKit.label(str(pal["tagline"]), 28, pal["ink"], 700, HORIZONTAL_ALIGNMENT_LEFT))
 	var total: int = Levels.level_count(chapter_id)
 	text.add_child(UIKit.label("★ %d / %d" % [Levels.stars_in(chapter_id), total * 3], 22, pal["muted"], 600, HORIZONTAL_ALIGNMENT_LEFT))
 	var art: ChapterArt = ChapterArt.new()
@@ -141,7 +148,7 @@ func _hero() -> Control:
 	bar.total = total
 	bar.open = Levels.open_in(chapter_id)
 	bar.cleared = Levels.cleared_in(chapter_id)
-	bar.custom_minimum_size = Vector2(0, 14)
+	bar.custom_minimum_size = Vector2(0, 16)
 	v.add_child(bar)
 	var legend: Label = UIKit.label("%d of %d open  ·  %d cleared  ·  %d locked" % [bar.open, total, bar.cleared, total - bar.open], 19, pal["muted"], 500, HORIZONTAL_ALIGNMENT_LEFT)
 	legend.name = "Legend"
@@ -213,7 +220,7 @@ class _LevelTile:
 	var _t: float = 0.0
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(96, 106)
+		custom_minimum_size = Vector2(96, 108)
 		focus_mode = Control.FOCUS_ALL
 		flat = true
 		var empty: StyleBoxEmpty = StyleBoxEmpty.new()
@@ -228,57 +235,69 @@ class _LevelTile:
 		if current or has_focus():
 			queue_redraw()
 
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_MOUSE_EXIT or what == NOTIFICATION_FOCUS_EXIT:
+			queue_redraw()
+
 	func _draw() -> void:
 		var ink: Color = pal["ink"]
-		var box: Rect2 = Rect2(Vector2(3, 3), size - Vector2(6, 6))
-		var sb: StyleBoxFlat = StyleBoxFlat.new()
-		sb.set_corner_radius_all(20)
-		sb.corner_detail = 8
-		var f: Font = UIKit.font(850)
+		var box: Rect2 = Rect2(Vector2(2, 2), size - Vector2(4, 4))
+		var f: Font = UIKit.font(800)
 		var cleared: bool = stars > 0
+		var down: bool = get_draw_mode() == DRAW_PRESSED or get_draw_mode() == DRAW_HOVER_PRESSED
 		if has_focus():
-			var fsb: StyleBoxFlat = sb.duplicate()
+			var fsb: StyleBoxFlat = UIKit.panel_style(pal, "card", 26)
 			fsb.bg_color = Color.TRANSPARENT
 			fsb.border_color = pal["accent"]
 			fsb.set_border_width_all(3)
 			draw_style_box(fsb, box.grow(5))
 		if not open:
-			sb.bg_color = Color(ink, 0.05)
-			sb.border_color = Color(ink, 0.08)
-			sb.set_border_width_all(2)
-			draw_style_box(sb, box)
-			_text(f, str(number), box.get_center() + Vector2(0, -4), 34, Color(ink, 0.32))
-			# A small lock badge in the corner.
-			var c: Vector2 = box.end - Vector2(18, 18)
-			draw_circle(c, 14.0, pal["top"], true, -1.0, true)
-			draw_texture_rect(UIKit.icon("lock"), Rect2(c - Vector2(9, 9), Vector2(18, 18)), false, Color(ink, 0.45))
+			# Locked: a flat pale well with a small lock in the corner.
+			var well: StyleBoxFlat = UIKit.panel_style(pal, "well", 22)
+			well.bg_color = Color(ink, 0.055)
+			draw_style_box(well, box)
+			_text(f, str(number), box.get_center() + Vector2(0, -6), 32, Color(ink, 0.30))
+			draw_texture_rect(UIKit.icon("lock"), Rect2(box.get_center() + Vector2(-10, 18), Vector2(20, 20)), false, Color(ink, 0.34))
 			return
+		var lip: float = 3.0 if down else 7.0
+		var face: Rect2 = Rect2(box.position + Vector2(0, 7.0 - lip), box.size - Vector2(0, 7.0))
+		var sb: StyleBoxFlat = StyleBoxFlat.new()
+		sb.set_corner_radius_all(22)
+		sb.corner_detail = 10
+		sb.anti_aliasing = true
+		var solid: bool = current or not cleared
+		# The room to play next is the bright one; cleared rooms are white keys.
+		sb.bg_color = pal["lip"] if solid else pal["line"]
+		draw_style_box(sb, Rect2(face.position, face.size + Vector2(0, lip)))
+		sb.bg_color = pal["accent"] if solid else pal["card"]
+		if not solid:
+			sb.border_color = pal["line"]
+			sb.set_border_width_all(2)
+		draw_style_box(sb, face)
+		var text_c: Color = pal["on_accent"] if solid else ink
 		if cleared:
-			sb.bg_color = ink
-			draw_style_box(sb, box)
-			_text(f, str(number), box.get_center() + Vector2(0, -10), 34, pal["top"])
+			_text(f, str(number), face.get_center() + Vector2(0, -13), 32, text_c)
 			for k: int in 3:
-				var p: Vector2 = box.get_center() + Vector2((float(k) - 1.0) * 16.0, 22)
-				var s: float = 14.0
-				var col: Color = Color("#FFC53D") if k < stars else Color(pal["top"], 0.25)
+				var p: Vector2 = face.get_center() + Vector2((float(k) - 1.0) * 19.0, 22)
+				var s: float = 18.0
+				var col: Color = pal["gold"] if k < stars else Color(text_c, 0.16)
+				if solid and k < stars:
+					col = Color("#FFE27A")
 				draw_texture_rect(UIKit.icon("star-filled"), Rect2(p - Vector2(s, s) * 0.5, Vector2(s, s)), false, col)
 		else:
-			sb.bg_color = Color(pal["accent"], 0.16) if current else Color(ink, 0.04)
-			sb.border_color = pal["accent"] if current else Color(ink, 0.45)
-			sb.set_border_width_all(3)
-			draw_style_box(sb, box)
-			_text(f, str(number), box.get_center() + Vector2(0, -4), 34, ink)
+			_text(f, str(number), face.get_center() + Vector2(0, -2), 36, text_c)
 		if current:
 			var pulse: float = 0.5 + 0.5 * sin(_t * 3.0)
-			var glow: StyleBoxFlat = sb.duplicate()
+			var glow: StyleBoxFlat = StyleBoxFlat.new()
+			glow.set_corner_radius_all(26)
 			glow.bg_color = Color.TRANSPARENT
-			glow.border_color = Color(pal["accent"], 0.7 - 0.5 * pulse)
+			glow.border_color = Color(pal["accent"], 0.55 - 0.45 * pulse)
 			glow.set_border_width_all(3)
-			draw_style_box(glow, box.grow(4.0 + 4.0 * pulse))
+			draw_style_box(glow, box.grow(3.0 + 5.0 * pulse))
 		if keyed:
-			var kc: Vector2 = box.end - Vector2(18, 18)
-			draw_circle(kc, 14.0, pal["accent"], true, -1.0, true)
-			draw_texture_rect(UIKit.icon("key-round"), Rect2(kc - Vector2(9, 9), Vector2(18, 18)), false, Color.WHITE)
+			var kc: Vector2 = face.end - Vector2(16, 16)
+			draw_circle(kc, 14.0, pal["gold"], true, -1.0, true)
+			draw_texture_rect(UIKit.icon("key-round"), Rect2(kc - Vector2(9, 9), Vector2(18, 18)), false, ink)
 
 	func _text(f: Font, s: String, centre: Vector2, fs: int, col: Color) -> void:
 		var w: Vector2 = f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)

@@ -5,9 +5,11 @@ The rules here are the same as game/core/route_sim.gd (tests/levels_test.gd repl
 every stored solution in GDScript and checks the tick count matches), so the two
 must change together.
 
-    python3 tools/route_lab.py                 build every chapter into content/levels/
-    python3 tools/route_lab.py ch3             build one chapter
+    python3 tools/route_lab.py                 draft every chapter into content/levels/
+    python3 tools/route_lab.py ch3             draft one chapter (then run --repace)
     python3 tools/route_lab.py --curate        clean up shipped room layouts in place
+    python3 tools/route_lab.py --repace        re-lay every chapter on the gentle turn curve
+    python3 tools/route_lab.py --table         print every level's turns, board, dots, effort
     python3 tools/route_lab.py --diversify     replace near-identical routes across chapters
     python3 tools/route_lab.py --check-layout  re-solve every room and audit its fixtures
 
@@ -48,6 +50,9 @@ BEND = ((3, 2, 1, 0), (1, 0, 3, 2))
 MAX_TICKS = 400
 BASE_ROOMS = 40
 LEVELS_PER_CHAPTER = 50
+# No board trimmed by the layout pass ends up narrower than this (a two-cell
+# sliver reads as a corridor, not a room). Boards that already are stay as made.
+MIN_SIDE = 3
 
 WIN, LOSE, GOING = 1, 2, 0
 
@@ -358,9 +363,31 @@ CHAPTERS = [
 ]
 
 
-def turn_goal(n):
-    """Arrows the player gets on level n (1-based): 1 at the start of a chapter, 5 at 40."""
+# The pacing: the last level (1-based) that gives 1, 2, 3, 4 and 5 arrows; the rest
+# of the 50 give six. The first chapter teaches the game, so it stays low longer.
+# tests/levels_test.gd holds the same table.
+TURN_BANDS = {"ch1": (8, 20, 32, 40, 45)}
+DEFAULT_TURN_BANDS = (6, 17, 29, 39, 44)
+
+
+def turn_goal(n, cid=None):
+    """Arrows the player gets on level n (1-based) of chapter `cid`."""
+    for turns, last in enumerate(TURN_BANDS.get(cid, DEFAULT_TURN_BANDS), start=1):
+        if n <= last:
+            return turns
+    return 6
+
+
+def draft_turn_goal(n):
+    """The curve the first draft of a chapter is generated on (build_chapter and
+    extend_chapter): 1 arrow at level 1, 5 at 40, six after. `--repace` then lays
+    the rooms out on `turn_goal`."""
     return 6 if n > BASE_ROOMS else 1 + round((n - 1) * 4 / (BASE_ROOMS - 1))
+
+
+def draft_number(turns):
+    """A draft level number that asks the generator for a room with `turns` arrows."""
+    return {1: 3, 2: 10, 3: 20, 4: 30, 5: 38}.get(turns, BASE_ROOMS + 5)
 
 
 def dot_goal(n, rng):
@@ -388,8 +415,10 @@ class Walk:
     down under it: arrows where it turns, dots on its way, features of the chapter,
     and home where it stops. Blocks go in afterwards to rule out shortcuts."""
 
-    def __init__(self, rng, w, h, turns, dots, feats, idea):
+    def __init__(self, rng, w, h, turns, dots, feats, idea, stride=(1, 1)):
         self.rng = rng
+        # The shortest leg before a turn, and before stopping at home.
+        self.stride = stride
         self.w, self.h = w, h
         self.turns = turns
         self.dots_goal = dots
@@ -482,7 +511,7 @@ class Walk:
                     break
                 ahead += 1
             must_turn = ahead == 0
-            want_turn = seg >= 1 and (must_turn or rng.random() < 0.2 + 0.11 * seg)
+            want_turn = seg >= self.stride[0] and (must_turn or rng.random() < 0.2 + 0.11 * seg)
             if fresh and want_turn and (arrows_left > 0 or want_feat):
                 turn = rng.choice([1, 3]) if rng.random() < 0.92 else 2
                 nd = (d + turn) % 4
@@ -556,7 +585,7 @@ class Walk:
                     continue
                 used[cell] = "pass"
             path.append((cell, d))
-            done = arrows_left == 0 and not want_feat and seg >= 1
+            done = arrows_left == 0 and not want_feat and seg >= self.stride[1]
             if done and rng.random() < 0.5:
                 break
         else:
@@ -689,7 +718,7 @@ def run_cells(lv, solution):
     return cells
 
 
-def tighten(lv, rng, goal, max_blocks):
+def tighten(lv, rng, goal, max_blocks, keep=2):
     """Blocks shortcuts: while a cheaper or a different solution exists, put a block
     on a cell only that solution uses. Returns the final solve result (or None)."""
     w = lv["w"]
@@ -698,7 +727,7 @@ def tighten(lv, rng, goal, max_blocks):
         res = solve(lv, max_budget=goal, cap=12, node_cap=600_000)
         if res is None:
             return None
-        if res["turns"] == goal and len(res["solutions"]) <= 2:
+        if res["turns"] == goal and len(res["solutions"]) <= keep:
             return res
         if len(lv["blocks"]) >= max_blocks:
             return res
@@ -756,7 +785,12 @@ def signature(lv, solution):
 
 
 def make_candidate(args):
+    """One room, or None. args: (chapter, level number, seed), optionally followed by
+    a (w, h) board, or by a brief that states the room outright instead of deriving
+    it from the level number: {"turns", "size", "dots", "mix", "decoys", "density",
+    "max_blocks", "keep", "stride"} (see `slot_brief`)."""
     chapter, n, seed, *sizes = args
+    brief = sizes.pop(0) if sizes and isinstance(sizes[0], dict) else None
     rng = random.Random(seed)
     idea = chapter["idea"]
     order = [c["idea"] for c in CHAPTERS]
@@ -765,26 +799,34 @@ def make_candidate(args):
     if idea in ("ordered", "twin"):
         feats.append(idea)
     # From about level 16, mix in one earlier idea now and then.
-    if (n >= 16 or (sizes and idea == "ordered")) and earlier and rng.random() < 0.55:
+    mix = brief["mix"] if brief else n >= 16 or (sizes and idea == "ordered")
+    if mix and earlier and rng.random() < 0.55:
         extra = rng.choice([f for f in earlier if f not in ("twin",)])
         if extra not in feats:
             feats.append(extra)
-    goal = turn_goal(n)
-    w, h = sizes[0] if sizes else board_size(n, rng)
-    dots = max(2 if idea == "ordered" else 1, dot_goal(n, rng))
-    walk = Walk(rng, w, h, goal, dots, [f for f in feats if f not in ("ordered", "twin")], idea)
+    if brief:
+        goal = brief["turns"]
+        w, h = brief["size"]
+        dots = max(2 if idea == "ordered" else 1, brief["dots"])
+    else:
+        goal = draft_turn_goal(n)
+        w, h = sizes[0] if sizes else board_size(n, rng)
+        dots = max(2 if idea == "ordered" else 1, dot_goal(n, rng))
+    walk = Walk(rng, w, h, goal, dots, [f for f in feats if f not in ("ordered", "twin")], idea,
+                (brief or {}).get("stride", (1, 1)))
     walk.feats = feats
     lv = walk.build()
     if lv is None:
         return None
-    add_decoys(lv, rng, feats)
-    add_blocks(lv, rng, rng.uniform(0.08, 0.22))
+    if not brief or brief.get("decoys", True):
+        add_decoys(lv, rng, feats)
+    add_blocks(lv, rng, rng.uniform(*(brief or {}).get("density", (0.08, 0.22))))
     # The intended run must still win (decoys and blocks sit off it).
     r, _ = play(lv, arrows_of(lv, lv["_arrows"]))
     if r != WIN:
         return None
-    max_blocks = int(w * h * 0.3)
-    res = tighten(lv, rng, goal, max_blocks)
+    max_blocks = (brief or {}).get("max_blocks", int(w * h * 0.3))
+    res = tighten(lv, rng, goal, max_blocks, (brief or {}).get("keep", 2))
     if res is None or res["turns"] != goal:
         return None
     sol = res["solutions"][0]
@@ -799,13 +841,17 @@ def make_candidate(args):
     out["ticks"] = ticks
     out["nodes"] = res["total"]
     out["sig"] = signature(lv, sol)
-    if n > BASE_ROOMS:
+    if n > BASE_ROOMS and not brief:
         out["waypoints"] = sorted({e[0] for e in ev if e[1] in {"arrow", "portal", "bend", "spinner", "sign"}} | {ticks})
     out["uses"] = sorted(used)
     # Effort: a bigger search and a more unique answer read as harder.
-    out["effort"] = round(math.log10(1 + res["total"]) + 0.15 * len(lv["dots"]) + 0.02 * ticks
-                          - 0.35 * math.log2(len(res["solutions"])), 4)
+    out["effort"] = effort_of(res["total"], len(lv["dots"]), ticks, len(res["solutions"]))
     return out
+
+
+def effort_of(nodes, dots, ticks, solutions):
+    """A bigger search, more dots, a longer run and a more unique answer read as harder."""
+    return round(math.log10(1 + nodes) + 0.15 * dots + 0.02 * ticks - 0.35 * math.log2(solutions), 4)
 
 
 # Hand-made opening rooms: each shows its chapter's idea as plainly as possible.
@@ -848,7 +894,7 @@ def build_chapter(ch, seed_base, pool):
     levels = []
     by_goal = {}
     for n in range(1, BASE_ROOMS + 1):
-        by_goal.setdefault(turn_goal(n), []).append(n)
+        by_goal.setdefault(draft_turn_goal(n), []).append(n)
     picked = {}
     for goal, slots in sorted(by_goal.items()):
         want = len(slots) * 9 + 12
@@ -942,8 +988,9 @@ def route_shape(lv):
 def extend_chapter(ch, data, pool):
     """Add six-turn challenges without changing existing rooms or save IDs."""
     rooms = data["levels"][:BASE_ROOMS]
-    if len(rooms) != BASE_ROOMS:
-        raise ValueError(f'{ch["id"]} needs {BASE_ROOMS} original rooms')
+    if len(rooms) != BASE_ROOMS or any(room["turns"] != draft_turn_goal(n) for n, room in enumerate(rooms, 1)):
+        raise SystemExit(f'{ch["id"]}: --extend works on a draft chapter; this one is already on '
+                         "the pacing curve (draft it again, then --repace)")
     shapes = {route_shape(room) for room in rooms}
     candidates = []
     need = LEVELS_PER_CHAPTER - BASE_ROOMS
@@ -1001,14 +1048,14 @@ def repair_chapter(ch, data, pool):
         if shape not in shapes:
             shapes.add(shape)
             continue
-        if i >= BASE_ROOMS:
+        if old["turns"] >= 6:
             raise ValueError(f'{old["id"]}: rebuild the six-turn challenges')
         target = old["effort"]
         seed = 7600061 + 100003 * CHAPTERS.index(ch) + 1009 * i
         neighbors = {room["sig"] for room in rooms[max(0, i - 1):i + 2]}
         best = None
         for batch in range(5):
-            jobs = [(ch, i + 1, seed + 72 * batch + n) for n in range(72)]
+            jobs = [(ch, draft_number(old["turns"]), seed + 72 * batch + n) for n in range(72)]
             for candidate in pool.imap(make_candidate, jobs, chunksize=3):
                 if not candidate or candidate["solutions"] > 3 or candidate["sig"] in neighbors:
                     continue
@@ -1057,6 +1104,24 @@ def room_bounds(room, solutions):
     return min(xs), min(ys), max(xs), max(ys)
 
 
+def trim_bounds(room, solutions):
+    """The box the layout pass trims a board to: `room_bounds`, widened to MIN_SIDE
+    cells a side where the board has the room."""
+    x, y, right, bottom = room_bounds(room, solutions)
+
+    def widen(low, high, size):
+        while high - low + 1 < MIN_SIDE and (low > 0 or high < size - 1):
+            if high < size - 1 and size - 1 - high >= low:
+                high += 1
+            else:
+                low -= 1
+        return low, high
+
+    x, right = widen(x, right, room["w"])
+    y, bottom = widen(y, bottom, room["h"])
+    return x, y, right, bottom
+
+
 def crop_room(room, bounds):
     x, y, right, bottom = bounds
     result = {**room, "w": right - x + 1, "h": bottom - y + 1}
@@ -1100,7 +1165,7 @@ def curate_room(original):
     trims = 0
     def accept(candidate):
         nonlocal room, result, routes, trims
-        bounds = room_bounds(candidate, routes)
+        bounds = trim_bounds(candidate, routes)
         dx, dy, right, bottom = bounds
         if bounds != (0, 0, candidate["w"] - 1, candidate["h"] - 1):
             trimmed = crop_room(candidate, bounds)
@@ -1136,7 +1201,7 @@ def curate_room(original):
                 accepted = True
         if accepted:
             continue
-        bounds = room_bounds(room, routes)
+        bounds = trim_bounds(room, routes)
         if bounds != (0, 0, room["w"] - 1, room["h"] - 1):
             old_trims = trims
             accept(room)
@@ -1145,8 +1210,7 @@ def curate_room(original):
         break
     room = {key: value for key, value in room.items() if value != []}
     room["nodes"] = result["total"]
-    room["effort"] = round(math.log10(1 + result["total"]) + 0.15 * len(room["dots"])
-                           + 0.02 * room["ticks"] - 0.35 * math.log2(len(routes)), 4)
+    room["effort"] = effort_of(result["total"], len(room["dots"]), room["ticks"], len(routes))
     shape = route_shape(room)
     if shape != route_shape(original):
         raise ValueError(f'{room["id"]}: the intended route changed')
@@ -1271,12 +1335,13 @@ def diversify_campaign(pool):
         replacement = None
         for batch in range(12):
             dimensions = ((6, 8), (7, 9), (8, 7), (8, 9), (9, 8), (9, 10))
-            jobs = [(chapter, number, seed + 72 * batch + i,
+            jobs = [(chapter, draft_number(old["turns"]), seed + 72 * batch + i,
                      dimensions[(batch + i // 12) % len(dimensions)]) for i in range(72)]
             candidates = []
             for candidate in pool.imap(make_candidate, jobs, chunksize=3):
-                if not candidate or candidate["solutions"] > (1 if number > BASE_ROOMS else 3):
+                if not candidate or candidate["solutions"] > (1 if old["turns"] >= 6 else 3):
                     continue
+                candidate.pop("waypoints", None)
                 rhythm = route_rhythm(candidate)
                 if not similar_room(rhythm, routes):
                     candidates.append((candidate, rhythm))
@@ -1303,6 +1368,440 @@ def diversify_campaign(pool):
         write_chapter(campaign[cid])
 
 
+# --- Pacing --------------------------------------------------------------------
+# `--repace` lays every chapter out on `turn_goal`: it keeps the opening room, keeps
+# the stored rooms that fit, makes the extra low-turn rooms the gentle curve needs,
+# and orders each turn count from its gentlest room to its hardest.
+
+IDEA_TILES = {"signs": ("signs",), "bends": ("bends",), "spinners": ("spinners",),
+              "gates": ("switches", "gates"), "portals": ("portals",), "cracks": ("cracks",)}
+
+
+def ideas_on(room):
+    """Every idea that is on the board, whether the winning run uses it or not."""
+    found = {idea for idea, keys in IDEA_TILES.items() if any(room.get(key) for key in keys)}
+    if any(len(dot) > 2 for dot in room["dots"]):
+        found.add("ordered")
+    if len(room["starts"]) > 1:
+        found.add("twin")
+    return found
+
+
+def band_levels(cid):
+    """{turns: [level numbers]} for a chapter."""
+    bands = defaultdict(list)
+    for n in range(1, LEVELS_PER_CHAPTER + 1):
+        bands[turn_goal(n, cid)].append(n)
+    return bands
+
+
+def band_place(cid, n):
+    """Level n's turns, and how far through that turn count it sits (0 to 1)."""
+    turns = turn_goal(n, cid)
+    levels = band_levels(cid)[turns]
+    return turns, (n - levels[0]) / max(1, len(levels) - 1)
+
+
+def chapter_idea(cid):
+    return next(ch["idea"] for ch in CHAPTERS if ch["id"] == cid)
+
+
+def slot_limits(cid, n):
+    """The most a room may hold at level n while the player is still learning: board
+    area, longest and shortest side, dots, blocks, and the narrowest board allowed.
+    Rooms with four turns or more have no limits (None)."""
+    turns, f = band_place(cid, n)
+    if turns == 1:
+        two_dots = f >= 0.5 or chapter_idea(cid) == "ordered"
+        return {"area": round(16 + 14 * f), "side": 5 if f < 0.5 else 6, "short": 5, "narrow": MIN_SIDE,
+                "dots": 2 if two_dots else 1, "blocks": 1}
+    if turns == 2:
+        early = f < 0.5
+        return {"area": round(20 + 22 * f), "side": 6 if early else 7, "short": 6, "narrow": MIN_SIDE,
+                "dots": 2 if early else 3, "blocks": 1 if early else 2}
+    if turns == 3:
+        return {"area": round(32 + 31 * f), "side": 9, "short": 7, "narrow": 1, "dots": 4, "blocks": 3}
+    return None
+
+
+def fits(room, limits):
+    if limits is None:
+        return True
+    w, h = room["w"], room["h"]
+    return (w * h <= limits["area"] and max(w, h) <= limits["side"]
+            and limits["narrow"] <= min(w, h) <= limits["short"]
+            and len(room["dots"]) <= limits["dots"] and len(room.get("blocks", [])) <= limits["blocks"])
+
+
+def slot_target(cid, n):
+    """What level n is aiming for: (effort, board area, dots). Each rises through its
+    turn count, so boards and dot counts grow with the level number."""
+    turns, f = band_place(cid, n)
+    if turns == 1:
+        return 0.9 + 1.1 * f, 9 + 15 * f, 1 + f
+    if turns == 2:
+        return 1.5 + 1.5 * f, 14 + 20 * f, 1.5 + 1.5 * f
+    return 2.4 + 1.8 * f, 20 + 26 * f, 3 + f
+
+
+def slot_brief(cid, n, rng):
+    """What to ask the generator for at level n (one, two or three turns)."""
+    turns, f = band_place(cid, n)
+    if turns == 1:
+        sizes = ([(3, 4), (4, 3), (4, 4), (3, 5), (5, 3)] if f < 0.34
+                 else [(4, 4), (4, 5), (5, 4), (5, 5)] if f < 0.67
+                 else [(4, 5), (5, 4), (5, 5), (5, 6), (6, 5)])
+        return {"turns": 1, "size": rng.choice(sizes), "dots": 1 if f < 0.5 else rng.choice([1, 2]),
+                "mix": False, "decoys": False, "density": (0.0, 0.06), "max_blocks": 1, "keep": 3,
+                "stride": (rng.randint(1, 4), rng.randint(1, 4))}
+    if turns == 2 and f < 0.5:
+        return {"turns": 2, "size": rng.choice([(4, 4), (4, 5), (5, 4), (5, 5), (5, 6), (6, 5)]),
+                "dots": rng.choice([1, 2]), "mix": False, "decoys": False, "density": (0.0, 0.08),
+                "max_blocks": 1, "keep": 3, "stride": (rng.randint(1, 2), rng.randint(1, 2))}
+    if turns == 2:
+        return {"turns": 2, "size": rng.choice([(5, 5), (5, 6), (6, 5), (6, 6), (6, 7), (7, 6)]),
+                "dots": rng.choice([2, 3]), "mix": False, "decoys": True, "density": (0.03, 0.14),
+                "max_blocks": 2, "keep": 3}
+    sizes = [(5, 6), (6, 5), (6, 6), (6, 7), (7, 6)] if f < 0.5 else [(6, 6), (6, 7), (7, 6), (7, 7), (6, 8), (8, 6)]
+    return {"turns": 3, "size": rng.choice(sizes), "dots": 3 if f < 0.3 else rng.choice([3, 4]),
+            "mix": True, "decoys": True, "max_blocks": 3}
+
+
+def make_paced(args):
+    """A generated room, laid out and audited exactly like a shipped one, or None.
+    args: (chapter, level number, seed, brief or None for a draft-curve room)."""
+    chapter, n, seed, brief = args
+    room = make_candidate((chapter, n, seed, brief) if brief else (chapter, n, seed))
+    if room is None or room["solutions"] > (1 if room["turns"] >= 6 else 3):
+        return None
+    room.pop("waypoints", None)
+    room["id"] = chapter["id"] + "_00"
+    room["number"] = n
+    try:
+        room, _, _ = curate_room(room)
+    except ValueError:
+        return None
+    return None if check_curated_room(room) else room
+
+
+def widen_room(room):
+    """A stored room narrower than MIN_SIDE with a spare row or column of floor added,
+    if it still plays the same way (same turns, at most three answers); else None."""
+    while min(room["w"], room["h"]) < MIN_SIDE:
+        w, h = room["w"], room["h"]
+        grown = None
+        for bounds in ([(0, 0, w, h - 1), (-1, 0, w - 1, h - 1)] if w < MIN_SIDE
+                       else [(0, 0, w - 1, h), (0, -1, w - 1, h - 1)]):
+            wider = crop_room(room, bounds)
+            result = solve(wider, max_budget=room["turns"], cap=12)
+            if result is None or result["turns"] != room["turns"] or len(result["solutions"]) > 3:
+                continue
+            wider["solutions"] = len(result["solutions"])
+            wider["nodes"] = result["total"]
+            wider["effort"] = effort_of(result["total"], len(wider["dots"]), wider["ticks"], wider["solutions"])
+            if not check_curated_room(wider):
+                grown = wider
+                break
+        if grown is None:
+            return None
+        room = grown
+    return room
+
+
+def traits(room):
+    """A room's winning route and layout, as compared for sameness (kept on the room
+    under "_traits" while the pacing pass runs)."""
+    if "_traits" not in room:
+        directions, lengths = route_rhythm(room)
+        room["_traits"] = {"shape": route_shape(room), "layout": layout_shape(room),
+                           "directions": directions, "lengths": lengths}
+    return room["_traits"]
+
+
+def routes_compared(cid, turns, other_cid, other_turns):
+    """Whether two rooms' winning routes must differ. Inside a chapter, always. Across
+    chapters, from two turns up: a one-arrow room can only be an L, and there are not
+    enough different Ls for every chapter to have its own (the layouts still differ)."""
+    return cid == other_cid or (turns >= 2 and other_turns >= 2)
+
+
+class Sameness:
+    """The rooms already in the campaign, and whether a new one repeats any of them."""
+
+    def __init__(self):
+        self.layouts = {}
+        self.shapes = defaultdict(list)
+        self.routes = defaultdict(list)
+
+    def add(self, room, cid):
+        t = traits(room)
+        self.layouts[t["layout"]] = room["id"]
+        self.shapes[t["shape"]].append((room["id"], cid, room["turns"]))
+        self.routes[t["directions"]].append((t["lengths"], room["id"], cid, room["turns"]))
+
+    def clash(self, room, cid):
+        """The id of a room this one copies or nearly copies, or ""."""
+        t = traits(room)
+        if t["layout"] in self.layouts:
+            return self.layouts[t["layout"]]
+        for other, other_cid, turns in self.shapes[t["shape"]]:
+            if routes_compared(cid, room["turns"], other_cid, turns):
+                return other
+        for lengths, other, other_cid, turns in self.routes[t["directions"]]:
+            if (routes_compared(cid, room["turns"], other_cid, turns)
+                    and sum(abs(a - b) for a, b in zip(t["lengths"], lengths)) <= 1):
+                return other
+        return ""
+
+
+def alike(a, b):
+    """Two rooms of one chapter that play the same, or nearly the same, route."""
+    ta, tb = traits(a), traits(b)
+    return (ta["layout"] == tb["layout"] or ta["shape"] == tb["shape"]
+            or (ta["directions"] == tb["directions"]
+                and sum(abs(x - y) for x, y in zip(ta["lengths"], tb["lengths"])) <= 1))
+
+
+def fill_band(cid, levels, rooms):
+    """Picks one room per level from `rooms`, gentlest first, so effort never falls,
+    every room fits its level's limits and sits near its target, and no two picks play
+    alike. Stored rooms are preferred over new ones. Returns the picks, or None.
+    (A bounded search: the first full set it finds is good, later ones are better.)"""
+    rooms = sorted(rooms, key=lambda room: (room["effort"], room["sig"]))
+    limits = [slot_limits(cid, n) for n in levels]
+    targets = [slot_target(cid, n) for n in levels]
+    inf = float("inf")
+
+    def cost(room, j):
+        if not fits(room, limits[j]):
+            return inf
+        effort, area, dots = targets[j]
+        return (abs(room["effort"] - effort) + 0.04 * abs(room["w"] * room["h"] - area)
+                + 0.25 * abs(len(room["dots"]) - dots) - (0.0 if room.get("_new") else 0.8))
+
+    costs = [[cost(room, j) for room in rooms] for j in range(len(levels))]
+    if any(min(row, default=inf) == inf for row in costs):
+        return None
+    # The least the levels from j on can still cost, to cut the search short.
+    least = [0.0] * (len(levels) + 1)
+    for j in range(len(levels) - 1, -1, -1):
+        least[j] = least[j + 1] + min(costs[j])
+    clashes = {}
+
+    def clash(a, b):
+        if (a, b) not in clashes:
+            clashes[(a, b)] = alike(rooms[a], rooms[b])
+        return clashes[(a, b)]
+
+    best = [inf, None]
+    budget = [60000]
+
+    def search(j, first, chosen, total):
+        if j == len(levels):
+            best[:] = [total, list(chosen)]
+            return
+        # Rooms are in effort order, so taking them left to right keeps effort rising.
+        last = len(rooms) - (len(levels) - j)
+        options = sorted((costs[j][i], i) for i in range(first, last + 1) if costs[j][i] < inf)
+        tried = 0
+        for price, i in options:
+            if budget[0] <= 0 or tried >= 6 or total + price + least[j + 1] >= best[0]:
+                break
+            if any(clash(k, i) for k in chosen):
+                continue
+            budget[0] -= 1
+            tried += 1
+            chosen.append(i)
+            search(j + 1, i + 1, chosen, total + price)
+            chosen.pop()
+
+    search(0, 0, [], 0.0)
+    return [rooms[i] for i in best[1]] if best[1] else None
+
+
+def spread(rooms, count):
+    """`count` rooms from a list sorted by effort: evenly spread, ending on the hardest."""
+    last = len(rooms) - 1
+    return [rooms[round(j * last / max(1, count - 1))] for j in range(count)]
+
+
+def repace_campaign(pool, want):
+    campaign = read_campaign()
+    doing = [ch for ch in CHAPTERS if not want or ch["id"] in want]
+    fixed = {}   # rooms that stay whatever happens: untouched chapters, opening rooms, 4+ turns
+    stored = {}  # per chapter and turn count (1 to 3): stored rooms that could stay
+    short = {}   # per chapter: turn counts of four or more with too few stored rooms
+    for ch in CHAPTERS:
+        cid = ch["id"]
+        rooms = campaign[cid]["levels"]
+        if ch not in doing:
+            fixed[cid] = rooms
+            continue
+        if not rooms[0].get("intro"):
+            raise SystemExit(f"{cid}: level 1 should be the opening room")
+        bands = band_levels(cid)
+        fixed[cid] = [rooms[0]]
+        stored[cid] = {}
+        short[cid] = {}
+        for turns in sorted(bands):
+            have = sorted((room for room in rooms[1:] if room["turns"] == turns),
+                          key=lambda room: (room["effort"], room["sig"]))
+            if turns >= 4:
+                count = len(bands[turns])
+                if len(have) < count:
+                    short[cid][turns] = have
+                else:
+                    # Surplus: keep a spread of the six-turn rooms, the gentler others.
+                    fixed[cid] += spread(have, count) if turns == 6 else have[:count]
+                continue
+            keep = []
+            for room in have:
+                if turns <= 2 and ideas_on(room) - {ch["idea"]}:
+                    continue  # earlier ideas come back from three turns on
+                if turns <= 2 and min(room["w"], room["h"]) < MIN_SIDE:
+                    room = widen_room(room)
+                    if room is None:
+                        continue
+                if any(fits(room, slot_limits(cid, n)) for n in bands[turns]):
+                    keep.append(room)
+            stored[cid][turns] = keep
+
+    def known(cid, turns):
+        """Everything a new room for this chapter and turn count must differ from."""
+        same = Sameness()
+        for other, rooms in fixed.items():
+            for room in rooms:
+                same.add(room, other)
+        for other, by_turns in stored.items():
+            for t, rooms in by_turns.items():
+                if (other, t) != (cid, turns):
+                    for room in rooms:
+                        same.add(room, other)
+        return same
+
+    for ch in doing:
+        cid = ch["id"]
+        index = CHAPTERS.index(ch)
+        bands = band_levels(cid)
+        report = []
+        for turns in sorted(bands):
+            levels = [n for n in bands[turns] if n > 1]
+            easy = turns <= 3
+            have = stored[cid][turns] if easy else short[cid].get(turns)
+            if have is None:
+                continue
+            same = known(cid, turns)
+            fresh = []
+            per_shape = defaultdict(int)
+            seed = 8300009 + 100003 * index + 10007 * turns
+            picks = None
+            for batch in range(60):
+                picks = fill_band(cid, levels, have + fresh) if easy else None
+                if not easy and len(have) + len(fresh) >= len(levels):
+                    rooms = sorted(have + fresh, key=lambda room: (room["effort"], room["sig"]))
+                    picks = spread(rooms, len(levels)) if turns == 6 else rooms[:len(levels)]
+                if picks and (not easy or len(have) >= len(levels) or len(fresh) >= 4 * len(levels) or batch >= 8):
+                    break
+                jobs = []
+                for i in range(160):
+                    n = levels[i % len(levels)]
+                    job_seed = seed + 160 * batch + i
+                    brief = slot_brief(cid, n, random.Random(job_seed * 7919 + 13)) if easy else None
+                    jobs.append((ch, n if easy else draft_number(turns), job_seed, brief))
+                for room in pool.imap(make_paced, jobs, chunksize=4):
+                    if room is None or same.clash(room, cid):
+                        continue
+                    if not any(fits(room, slot_limits(cid, n)) for n in levels):
+                        continue
+                    shape = traits(room)["shape"]
+                    if per_shape[shape] >= 3 or any(traits(room)["layout"] == traits(other)["layout"]
+                                                     for other in have + fresh):
+                        continue
+                    per_shape[shape] += 1
+                    room["_new"] = True
+                    fresh.append(room)
+                print(f"  {cid}, {turns} turns: {len(have)} stored, {len(fresh)} new candidates", flush=True)
+            if not picks:
+                raise SystemExit(f"{cid}: could not fill the {turns}-turn levels")
+            was = sum(1 for room in campaign[cid]["levels"][1:] if room["turns"] == turns)
+            made = sum(1 for room in picks if room.get("_new"))
+            report.append(f"{turns} turns: {len(picks) - made} kept, {made} new, {was - len(picks) + made} dropped")
+            # From here on these are part of the campaign for everything made after.
+            if easy:
+                stored[cid][turns] = picks
+            else:
+                fixed[cid] += picks
+        rooms = fixed[cid] + [room for turns in stored[cid] for room in stored[cid][turns]]
+        rooms = [rooms[0]] + sorted(rooms[1:], key=lambda room: (room["turns"], room["effort"], room["sig"]))
+        levels = []
+        for number, room in enumerate(rooms, start=1):
+            room = {key: value for key, value in room.items()
+                    if not key.startswith("_") and key not in ("id", "number", "difficulty", "intro")}
+            if room["turns"] != turn_goal(number, cid):
+                raise SystemExit(f"{cid}: level {number} came out with {room['turns']} turns")
+            room["id"] = "%s_%02d" % (cid, number)
+            room["number"] = number
+            room["difficulty"] = round(room["turns"] + min(0.999, max(0.0, room["effort"] / 12.0)), 4)
+            if number == 1:
+                # The opening room stays exactly as it is.
+                room["difficulty"] = rooms[0]["difficulty"]
+                room["intro"] = True
+            elif room["difficulty"] <= levels[-1]["difficulty"]:
+                room["difficulty"] = round(levels[-1]["difficulty"] + 0.0001, 4)
+            if levels and room["sig"] == levels[-1]["sig"]:
+                raise SystemExit(f"{cid}: levels {number - 1} and {number} play the same shape")
+            levels.append(room)
+        if len(levels) != LEVELS_PER_CHAPTER:
+            raise SystemExit(f"{cid}: {len(levels)} levels")
+        print(f"{cid}: " + "; ".join(report), flush=True)
+        write_chapter({**campaign[cid], "levels": levels})
+
+
+def print_table(want):
+    """Every level's turns, board, dots, blocks, answers and effort, to eyeball the ramp."""
+    campaign = read_campaign()
+    for ch in CHAPTERS:
+        if want and ch["id"] not in want:
+            continue
+        print(f'{ch["id"]} {ch["name"]}')
+        print("  lv turns board dots blocks ways effort  diff    ideas")
+        for room in campaign[ch["id"]]["levels"]:
+            print("  %2d   %d   %dx%d   %d     %d     %d   %5.2f  %.4f  %s" % (
+                room["number"], room["turns"], room["w"], room["h"], len(room["dots"]),
+                len(room.get("blocks", [])), room["solutions"], room["effort"], room["difficulty"],
+                ",".join(sorted(ideas_on(room)))))
+
+
+def check_pacing(cid, rooms):
+    """The curve: turns per level, a gentle start, and rooms that get harder."""
+    problems = []
+    idea = chapter_idea(cid)
+    if not rooms[0].get("intro") or rooms[0]["turns"] != 1:
+        problems.append(f"{cid}: level 1 should be the one-turn opening room")
+    for number, room in enumerate(rooms, start=1):
+        rid = room["id"]
+        turns = turn_goal(number, cid)
+        if room["id"] != "%s_%02d" % (cid, number) or room["number"] != number:
+            problems.append(f"{rid}: is not numbered as level {number}")
+        if room["turns"] != turns:
+            problems.append(f'{rid}: gives {room["turns"]} turns, the curve says {turns}')
+        if number == 1:
+            continue
+        before = rooms[number - 2]
+        if room["difficulty"] <= before["difficulty"]:
+            problems.append(f"{rid}: is not harder than the level before")
+        if number > 2 and room["turns"] == before["turns"] and room["effort"] < before["effort"]:
+            problems.append(f"{rid}: took less effort than the level before")
+        if not fits(room, slot_limits(cid, number)):
+            problems.append(f'{rid}: too much for level {number} ({room["w"]}x{room["h"]}, '
+                            f'{len(room["dots"])} dots, {len(room.get("blocks", []))} blocks)')
+        if turns <= 2 and ideas_on(room) - {idea}:
+            problems.append(f"{rid}: brings back an earlier idea before the three-turn levels")
+        if turns <= 2 and room["solutions"] > 3 or turns >= 6 and room["solutions"] != 1:
+            problems.append(f"{rid}: has {room['solutions']} answers")
+    return problems
+
+
 def check_room(lv, check_layout=False):
     r, state = play(lv, arrows_of(lv, lv["solution"]))
     res = solve(lv, max_budget=lv["turns"], cap=12)
@@ -1310,7 +1809,7 @@ def check_room(lv, check_layout=False):
         return f'{lv["id"]}: stored route or ticks differ'
     if res is None or res["turns"] != lv["turns"]:
         return f'{lv["id"]}: could not confirm minimum turn count'
-    if lv["number"] > BASE_ROOMS and len(res["solutions"]) != 1:
+    if lv["turns"] >= 6 and len(res["solutions"]) != 1:
         return f'{lv["id"]}: challenge expected exactly one solution'
     if len(res["solutions"]) != lv["solutions"]:
         return f'{lv["id"]}: recorded solution count differs'
@@ -1321,7 +1820,7 @@ def check_room(lv, check_layout=False):
 
 def check_fixtures(lv, routes):
     turns = lv["turns"]
-    bounds = room_bounds(lv, routes)
+    bounds = trim_bounds(lv, routes)
     if bounds != (0, 0, lv["w"] - 1, lv["h"] - 1):
         return f'{lv["id"]}: unused board edges'
     for key, index in spare_fixtures(lv, routes):
@@ -1341,25 +1840,23 @@ def check_all(pool, want, check_layout=False):
     bad = 0
     count = 0
     check = check_curated_room if check_layout else check_room
-    routes = defaultdict(list)
-    layouts = {}
+    same = Sameness()
     campaign = read_campaign()
     for ch in CHAPTERS:
         if want and ch["id"] not in want:
             continue
         rooms = campaign[ch["id"]]["levels"]
+        for problem in check_pacing(ch["id"], rooms):
+            print("BAD", problem, flush=True)
+            bad += 1
         for room in rooms:
-            layout = layout_shape(room)
-            if layout in layouts:
-                print(f'BAD {room["id"]}: layout copies {layouts[layout]}', flush=True)
+            # No copied layouts anywhere; no repeated or near-identical winning routes
+            # (see `routes_compared` for the one-arrow rooms of different chapters).
+            copied = same.clash(room, ch["id"])
+            if copied:
+                print(f'BAD {room["id"]}: layout or route too similar to {copied}', flush=True)
                 bad += 1
-            layouts[layout] = room["id"]
-            directions, lengths = route_rhythm(room)
-            similar = similar_room((directions, lengths), routes)
-            if similar:
-                print(f'BAD {room["id"]}: route too similar to {similar}', flush=True)
-                bad += 1
-            routes[directions].append((lengths, room["id"]))
+            same.add(room, ch["id"])
         shapes = {route_shape(room) for room in rooms}
         if len(rooms) != LEVELS_PER_CHAPTER or len(shapes) != len(rooms):
             print(f'BAD {ch["id"]}: {len(rooms)} rooms, {len(shapes)} distinct routes', flush=True)
@@ -1379,6 +1876,12 @@ def main(argv):
     with Pool(max(1, min(8, (os.cpu_count() or 2) - 1))) as pool:
         if "--check" in argv or "--check-layout" in argv:
             raise SystemExit(check_all(pool, want, "--check-layout" in argv))
+        if "--table" in argv:
+            print_table(want)
+            return
+        if "--repace" in argv:
+            repace_campaign(pool, want)
+            return
         if "--diversify" in argv:
             diversify_campaign(pool)
             return

@@ -3,7 +3,7 @@ extends Overlay
 
 const STEPS: Array = [
 	["1", "Tap a cell to lay an arrow; tap again to turn it, or swipe the way it should point."],
-	["2", "TURNS shows how many arrows the room gives you. The dotted guide shows where the orb rolls first."],
+	["2", "ARROWS shows how many arrows the room gives you. The dotted guide shows where the orb rolls first."],
 	["3", "Press Roll. The orb rolls straight and turns on every arrow."],
 	["4", "Take every red dot, then roll into home. Home stays shut until the last dot."],
 	["5", "Hit a block, roll off the board or go round in circles, and it's back to the start. Your arrows and the missed path stay."],

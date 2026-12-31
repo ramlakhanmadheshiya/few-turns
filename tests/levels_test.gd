@@ -3,9 +3,11 @@ extends Node
 ## - the stored solution gets home with exactly the level's turns, every arrow on
 ##   a free cell, in the same number of ticks as the generator's run (so the
 ##   GDScript rules and tools/route_lab.py agree);
-## - turns climb with the schedule: 1 at the start of a chapter, 5 at level 40 and 6 in the challenges;
+## - turns climb with the schedule (TURN_BANDS): a long, gentle run of one-, two- and
+##   three-turn rooms, then four, five and six; the first chapter stays low longer;
 ## - difficulty rises strictly from level 2 to level 50 (level 1 is the tutorial);
-## - every room uses its chapter's idea and has its own winning route shape;
+## - every room uses its chapter's idea and has its own winning route shape (one-arrow
+##   rooms can only be an L, so theirs need only differ inside their chapter);
 ## - nothing sits off the board or on top of something else.
 ## The solver's proof that no room can be done with fewer turns lives in
 ## tools/route_lab.py (`--check`), which is too slow for every run.
@@ -13,6 +15,10 @@ extends Node
 
 const CHAPTERS: int = 9
 const ROOMS_PER_CHAPTER: int = 50
+## The last level (1-based) with 1, 2, 3, 4 and 5 turns; the rest give six.
+## The same table as TURN_BANDS in tools/route_lab.py.
+const TURN_BANDS: Dictionary = {"ch1": [8, 20, 32, 40, 45]}
+const DEFAULT_TURN_BANDS: Array = [6, 17, 29, 39, 44]
 const IDEAS: Dictionary = {"ch2": "signs", "ch3": "bends", "ch4": "gates", "ch5": "spinners", "ch6": "portals", "ch7": "cracks", "ch8": "ordered", "ch9": "twin"}
 var failures: int = 0
 var _board: Board
@@ -53,7 +59,7 @@ func _check_all() -> void:
 		if float(list[0]["difficulty"]) >= float(list[1]["difficulty"]):
 			_fail("%s: the tutorial room is not the easiest" % cid)
 		for i: int in list.size():
-			var want: int = turn_goal(i + 1)
+			var want: int = turn_goal(i + 1, cid)
 			if int(list[i]["turns"]) != want:
 				_fail("%s: level %d gives %d turns, the schedule says %d" % [cid, i + 1, int(list[i]["turns"]), want])
 		for lv: Dictionary in list:
@@ -63,6 +69,8 @@ func _check_all() -> void:
 				_fail("duplicate id " + id)
 			ids[id] = true
 			var shape: String = str(lv.get("sig", ""))
+			if not shape.is_empty() and int(lv["turns"]) < 2:
+				shape = cid + ":" + shape
 			if shape.is_empty():
 				_fail("%s: missing winning route signature" % id)
 			elif shapes.has(shape):
@@ -76,11 +84,13 @@ func _check_all() -> void:
 	get_tree().quit(1 if failures > 0 else 0)
 
 
-## Arrows on level n (1-based): 1 at the start of a chapter, 5 at level 40.
-static func turn_goal(n: int) -> int:
-	if n > 40:
-		return 6
-	return 1 + roundi(float(n - 1) * 4.0 / 39.0)
+## Arrows on level n (1-based) of a chapter.
+static func turn_goal(n: int, cid: String) -> int:
+	var bands: Array = TURN_BANDS.get(cid, DEFAULT_TURN_BANDS)
+	for i: int in bands.size():
+		if n <= int(bands[i]):
+			return i + 1
+	return 6
 
 
 func _check_level(cid: String, lv: Dictionary) -> void:
